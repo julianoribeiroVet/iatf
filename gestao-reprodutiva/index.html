@@ -1,0 +1,1408 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d4b32">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="IATF">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Gestão Reprodutiva IATF</title>
+<style>
+/* VOICE: caderno de campo do veterinário — direto, números grandes, nada de enfeite
+   IDEA: a ficha de manejo do curral: cada lote avança D0 → IA → DG → ressincronização → DG final
+   PICTURE: o funil da estação (expostas → inseminadas → prenhas IATF → acumulada → final) no topo do painel
+   COLOUR+TYPE: verde-pasto profundo dominante, sálvia de apoio, âmbar só para alertas; fonte do sistema (funciona offline)
+   LAYOUT: app de celular com barra inferior; no computador vira trilho lateral e grade de 2 colunas */
+:root{color-scheme:light;--bg:#f4f6f2;--surf:#fff;--surf2:#e8eee7;--ink:#17231a;--ink2:#56645b;--line:#d6dfd6;--pri:#1d4b32;--pri2:#2f6e48;--ok:#2a8a4a;--ress:#1f7f99;--ress2:#6a52b8;--warn:#a86400;--warnbg:#fff3dc;--bad:#b3261e;--badbg:#fde8e6;--vazia:#b7c1b9;--fin:#6d4fbf}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d1510;--surf:#152019;--surf2:#1c2b21;--ink:#e6eee7;--ink2:#a1b1a5;--line:#2a3b30;--pri2:#62b584;--ok:#5cc27f;--ress:#55b9d3;--ress2:#a891ec;--warn:#f0ad3c;--warnbg:#3a2a0c;--bad:#ff8a80;--badbg:#3c1714;--vazia:#4b5a4f;--fin:#a891ec}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d1510;--surf:#152019;--surf2:#1c2b21;--ink:#e6eee7;--ink2:#a1b1a5;--line:#2a3b30;--pri2:#62b584;--ok:#5cc27f;--ress:#55b9d3;--ress2:#a891ec;--warn:#f0ad3c;--warnbg:#3a2a0c;--bad:#ff8a80;--badbg:#3c1714;--vazia:#4b5a4f;--fin:#a891ec}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}
+h2{font-size:20px}h3{font-size:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:20;background:var(--pri);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
+.top .back{width:40px;height:40px;border:0;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;font-size:22px;cursor:pointer;flex:none}
+.top h1{font-size:18px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .logo{width:34px;height:34px;flex:none;border-radius:8px}
+.pill{font-size:12px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.14);white-space:nowrap;display:flex;align-items:center;gap:6px;border:0;color:#fff;cursor:pointer}
+.pill i{width:8px;height:8px;border-radius:50%;background:#b7c1b9;display:block}
+.pill.on i{background:#7be09c}.pill.off i{background:#f0ad3c}.pill.pend i{background:#55b9d3}
+.menu{width:40px;height:40px;border:0;background:transparent;color:#fff;cursor:pointer;border-radius:10px;flex:none}
+.menu svg{width:24px;height:24px}
+.app{display:block}
+main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:1180px;width:100%;margin:0 auto}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surf);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
+.nav button{border:0;background:none;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;color:var(--ink2);cursor:pointer;min-height:58px}
+.nav svg{width:24px;height:24px}
+.nav button.on{color:var(--pri2);font-weight:700}
+.nav button.on svg{stroke-width:2.4}
+@media (min-width:900px){
+ .app{display:grid;grid-template-columns:96px minmax(0,1fr)}
+ .nav{position:sticky;top:60px;height:calc(100vh - 60px);grid-template-columns:1fr;grid-auto-rows:76px;align-content:start;border-top:0;border-right:1px solid var(--line);padding-top:10px}
+ main{padding:22px 26px 40px}
+}
+</style>
+<header class="top" id="top">
+  <button class="back" id="btVoltar" hidden aria-label="Voltar">‹</button>
+  <img class="logo" id="logo" src="icons/icon-192.png" alt="">
+  <h1 id="titulo">Gestão Reprodutiva IATF</h1>
+  <button class="pill" id="sync" data-go="config" title="Situação dos dados"><i></i><span>Modo local</span></button>
+  <button class="menu" data-go="config" aria-label="Configurações"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+
+<style>
+.card{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h2{margin-bottom:4px}.sub{color:var(--ink2);font-size:14px}
+.sec{margin:22px 2px 10px;display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sec h2{font-size:18px}
+.grid2{display:grid;gap:14px}
+@media (min-width:900px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2 .card{margin-bottom:0}}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+@media (min-width:720px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.kpi{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left;cursor:pointer;display:block;width:100%}
+.kpi b{display:block;font-size:clamp(24px,7vw,32px);line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.kpi span{display:block;font-size:13.5px;color:var(--ink2);margin-top:2px}
+.kpi small{display:block;font-size:12.5px;color:var(--pri2);margin-top:4px;font-weight:600}
+.kpi.warn b{color:var(--warn)}
+.funil{display:grid;gap:9px;margin-top:12px}
+.fr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center}
+.fr .lb{font-size:14px}.fr .vl{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.fr .bar{grid-column:1/-1;height:16px;border-radius:5px;background:var(--surf2);overflow:hidden}
+.fr .bar i{display:block;height:100%;border-radius:5px}
+.big{font-size:clamp(40px,12vw,60px);font-weight:800;line-height:1;letter-spacing:-1.5px;color:var(--pri2);font-variant-numeric:tabular-nums}
+.hero{display:grid;gap:16px}
+@media (min-width:720px){.hero{grid-template-columns:220px minmax(0,1fr);align-items:center}}
+.chart{position:relative;height:260px}
+.chart.tall{height:auto}
+.alert{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--warnbg);color:var(--ink);margin-top:8px;font-size:14.5px;cursor:pointer;border:0;width:100%;text-align:left}
+.alert.bad{background:var(--badbg)}
+.alert b{color:var(--warn);flex:none}.alert.bad b{color:var(--bad)}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filtros select{flex:1 1 140px}
+.banner{background:var(--warnbg);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+</style>
+
+<style>
+.list{display:grid;gap:10px}
+.item{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;display:block;width:100%;text-align:left}
+.item.filho{margin-left:18px;width:calc(100% - 18px);border-left:4px solid var(--ress)}
+.item.neto{margin-left:36px;width:calc(100% - 36px);border-left:4px solid var(--ress2)}
+.item .nm{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
+.item .meta{font-size:13.5px;color:var(--ink2);margin-top:3px;font-variant-numeric:tabular-nums}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.tag{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--surf2);color:var(--ink);white-space:nowrap;font-weight:600}
+.s-pro{background:#dfeef6;color:#0f5670}.s-agu{background:var(--warnbg);color:var(--warn)}.s-dec{background:var(--badbg);color:var(--bad)}.s-res{background:#e6e0f7;color:#4b3596}.s-enc{background:var(--surf2);color:var(--ink2)}.s-fin{background:#dcf1e2;color:#1c6b38}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .s-pro{background:#123441;color:#8fd3ea}:root:not([data-theme=light]) .s-res{background:#2a2245;color:#c7b8f5}:root:not([data-theme=light]) .s-fin{background:#173323;color:#8fe0a9}}
+:root[data-theme=dark] .s-pro{background:#123441;color:#8fd3ea}:root[data-theme=dark] .s-res{background:#2a2245;color:#c7b8f5}:root[data-theme=dark] .s-fin{background:#173323;color:#8fe0a9}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none}
+.chips button{flex:none;border:1px solid var(--line);background:var(--surf);border-radius:99px;padding:7px 14px;font-size:14px;cursor:pointer;min-height:38px}
+.chips button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.mini div{background:var(--surf2);border-radius:10px;padding:6px 8px}
+.mini b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.mini span{font-size:11.5px;color:var(--ink2)}
+.vazio{text-align:center;padding:36px 16px}
+.vazio p{color:var(--ink2);max-width:46ch;margin:10px auto 18px}
+</style>
+
+<style>
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surf);cursor:pointer;font-weight:600;font-size:15px;text-decoration:none;color:var(--ink)}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.block{width:100%}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.acts .btn{flex:1 1 140px}
+:focus-visible{outline:3px solid var(--ress);outline-offset:2px}
+.fab{position:fixed;right:18px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:15;height:56px;padding:0 20px;border-radius:18px;border:0;background:var(--pri);color:#fff;font-weight:700;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer}
+@media (min-width:900px){.fab{bottom:28px}}
+form .f{display:block;margin-bottom:14px}
+.f>span{display:block;font-size:14px;font-weight:600;margin-bottom:5px}
+.f>span em{color:var(--bad);font-style:normal}
+.f small{display:block;color:var(--ink2);font-size:12.5px;margin-top:4px}
+input[type=text],input[type=number],input[type=date],input[type=email],input[type=password],input[type=search],select,textarea{width:100%;min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surf);font-size:16px}
+textarea{min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--surf);cursor:pointer;font-size:15px}
+.seg input:checked+span{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:600}
+.seg input:focus-visible+span{outline:3px solid var(--ress)}
+.res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 14px}
+@media (min-width:560px){.res{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.res div{background:var(--surf2);border-radius:12px;padding:10px 12px}
+.res b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.res span{font-size:12.5px;color:var(--ink2)}
+.res .p b{color:var(--ok)}.res .v b{color:var(--ink2)}
+.err{color:var(--bad);font-size:14px;margin:6px 0}
+.ask{background:var(--pri);color:#fff;border-radius:16px;padding:18px;margin-bottom:14px}
+.ask h2{font-size:19px}.ask p{margin:6px 0 12px;opacity:.9}
+.ask .btn{background:#fff;color:var(--pri);border:0;flex:1}
+.ask .btn.nao{background:rgba(255,255,255,.15);color:#fff}
+</style>
+
+<style>
+.tl{position:relative;display:grid;gap:10px;padding-left:20px}
+.tl::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.tl .ev{position:relative;background:var(--surf2);border-radius:12px;padding:10px 12px;cursor:pointer;border:2px solid transparent;text-align:left;width:100%;display:block}
+.tl .ev::before{content:"";position:absolute;left:-19px;top:14px;width:12px;height:12px;border-radius:50%;background:var(--pri2);border:2px solid var(--surf)}
+.tl .ev.cur{border-color:var(--pri2)}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:14px}
+@media (min-width:560px){.kv{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.kv div span{display:block;color:var(--ink2);font-size:12.5px}
+.kv div b{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.tb{border-collapse:collapse;width:100%;font-size:13.5px}
+.tb th,.tb td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tb th{font-size:12.5px;color:var(--ink2);font-weight:600;background:var(--surf2);position:sticky;top:0}
+.tb th:first-child,.tb td:first-child{text-align:left;white-space:normal;min-width:130px}
+.tb td.t{text-align:left}
+.tb tr.tot td{font-weight:700;background:var(--surf2)}
+.rk{display:grid;gap:8px}
+.rk div{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--surf2);border-radius:12px;padding:8px 12px}
+.rk i{font-style:normal;font-weight:800;font-size:18px;color:var(--pri2);text-align:center}
+.rk b{font-variant-numeric:tabular-nums;font-size:17px}
+.rk .n{font-weight:600;font-size:14.5px;overflow-wrap:anywhere}
+.rk .n small{display:block;font-weight:400;color:var(--ink2);font-size:12.5px}
+</style>
+
+<style>
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .dw{font-size:12px;color:var(--ink2);text-align:center;padding:4px 0}
+.cal button{aspect-ratio:1/1;border:1px solid var(--line);border-radius:10px;background:var(--surf);padding:4px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;font-size:14px;font-variant-numeric:tabular-nums}
+.cal button.fora{opacity:.35}
+.cal button.hoje{border:2px solid var(--pri2);font-weight:800}
+.cal button.sel{background:var(--pri);color:#fff;border-color:var(--pri)}
+.cal .dots{display:flex;gap:2px;flex-wrap:wrap;justify-content:center}
+.cal .dots i{width:7px;height:7px;border-radius:50%;display:block}
+.calhd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
+.calhd h2{text-align:center}
+.calhd .btn{min-width:44px;padding:0 12px}
+.agi{display:grid;grid-template-columns:62px minmax(0,1fr);gap:12px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left}
+.agi .dt{font-weight:800;font-size:17px;line-height:1.1;font-variant-numeric:tabular-nums}
+.agi .dt small{display:block;font-weight:500;font-size:12px;color:var(--ink2)}
+.agi .tp{font-weight:700}.agi .ln{font-size:13.5px;color:var(--ink2)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2);margin-top:10px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.overlay[hidden]{display:none}
+.sheet{background:var(--surf);color:var(--ink);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+@media (min-width:600px){.overlay{align-items:center}.sheet{border-radius:20px}}
+.sheet h2{margin-bottom:8px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(68px + env(safe-area-inset-top));z-index:60;background:#17231a;color:#fff;padding:12px 18px;border-radius:12px;font-size:14.5px;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.toast[hidden]{display:none}
+.loading{padding:60px 20px;text-align:center;color:var(--ink2)}
+.check{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px}
+.check input{width:22px;height:22px;accent-color:var(--pri)}
+.dgf{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--surf)}
+.dgf.on{border-color:var(--pri2);box-shadow:inset 4px 0 0 var(--pri2)}
+.dgf .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.dgf .tx{display:flex;flex-direction:column;justify-content:center;background:var(--surf2);border-radius:12px;padding:6px 10px}
+.dgf .tx b{font-size:20px;font-variant-numeric:tabular-nums}.dgf .tx span{font-size:12px;color:var(--ink2)}
+.help{font-size:13.5px;color:var(--ink2);margin:6px 0 0}
+</style>
+
+<div class="app">
+  <nav class="nav" id="nav">
+    <button data-go="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19a8 8 0 1 1 16 0"/><path d="M12 19l4-6"/><circle cx="12" cy="19" r="1.4"/></svg>Painel</button>
+    <button data-go="lotes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Lotes</button>
+    <button data-go="manejos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9z"/><path d="M7 5H5v15h14V5h-2"/><path d="M9 13l2 2 4-4"/></svg>Diagnósticos</button>
+    <button data-go="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Agenda</button>
+    <button data-go="relatorios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-11"/></svg>Relatórios</button>
+  </nav>
+  <main id="main"><div class="loading">Abrindo o app…</div></main>
+</div>
+<div class="overlay" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+<script src="supabase-config.js"></script>
+<script src="vendor/chart.umd.js"></script>
+<script>
+{
+'use strict';
+/* =====================================================================
+   GESTÃO REPRODUTIVA IATF — app PWA (Android, iPhone e computador)
+   Modo local (dados no aparelho) ou Firebase (nuvem + offline + perfis)
+   ===================================================================== */
+
+// ---------------- utilidades ----------------
+const $ = s => document.querySelector(s);
+const h = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const fromD = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const hoje = () => fromD(new Date());
+const toD = s => { if (!s) return null; const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const addDias = (s, n) => { const d = toD(s); d.setDate(d.getDate() + n); return fromD(d); };
+const difDias = (a, b) => Math.round((toD(a) - toD(b)) / 86400000);
+const fD = s => s ? s.split('-').reverse().join('/') : '—';
+const fDc = s => s ? s.slice(8,10) + '/' + s.slice(5,7) : '—';
+const pct = (a, b) => b > 0 ? a / b * 100 : null;
+const fP = v => v == null || isNaN(v) ? '—' : v.toFixed(1).replace('.', ',') + '%';
+const fN = v => v == null || v === '' || isNaN(v) ? '—' : Number(v).toLocaleString('pt-BR');
+const num = v => { const n = parseInt(v, 10); return isNaN(n) ? null : n; };
+const soma = (arr, f) => arr.reduce((t, x) => t + (f(x) || 0), 0);
+const uid = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const agora = () => new Date().toISOString();
+const natural = (a, b) => String(a).localeCompare(String(b), 'pt-BR', {numeric: true, sensitivity: 'base'});
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const NO_ARTEFATO = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+
+// ---------------- regras do negócio ----------------
+const CATS = ['Novilhas', 'Primíparas', 'Multíparas', 'Solteiras', 'Outro'];
+const PERFIS = {
+  'Administrador': {lote:1, ia:1, dg:1, excluir:1, rel:1, cfg:1, usu:1, d:'Tudo, inclusive usuários e configurações'},
+  'Veterinário':   {lote:1, ia:1, dg:1, excluir:1, rel:1, cfg:0, usu:0, d:'Lotes, IA, diagnósticos, ressincronização e relatórios'},
+  'Gerente':       {lote:1, ia:1, dg:0, excluir:0, rel:1, cfg:0, usu:0, d:'Cadastra lotes e IA, vê painel e relatórios; não lança DG'},
+  'Operador':      {lote:1, ia:1, dg:0, excluir:0, rel:0, cfg:0, usu:0, d:'Cadastra lotes e registra IA no campo'}
+};
+const CFG0 = {
+  estacao: '26/27', diasRetirada: 8, diasIA: 10, diasDG: 30, diasDGFinal: 60,
+  fazendas: [{sigla: 'AF', nome: 'Água Funda'}, {sigla: 'PO', nome: 'Pontal'}],
+  protocolos: ['P4 + BE 8 dias', 'P4 + BE 9 dias', 'J-Synch 6 dias']
+};
+const ST = {
+  protocolo: {t: 'Em protocolo', c: 's-pro'}, aguardando: {t: 'Aguardando DG', c: 's-agu'},
+  decisao: {t: 'Decidir ressinc.', c: 's-dec'}, ressinc: {t: 'Ressincronizado', c: 's-res'},
+  encerrado: {t: 'IATF encerrada', c: 's-enc'}, finalizado: {t: 'DG final feito', c: 's-fin'}
+};
+const ATIVOS = ['protocolo', 'aguardando', 'decisao'];
+
+function status(l) {
+  if (!(l.inseminadas > 0)) return 'protocolo';
+  if (!l.dg) return 'aguardando';
+  if (!l.ressinc) return 'decisao';
+  if (l.dgFinal) return 'finalizado';
+  return l.ressinc === 'sim' ? 'ressinc' : 'encerrado';
+}
+const rod = l => l.rodada || 1;
+const dgNome = l => 'DG' + rod(l);
+const rodNome = r => r === 1 ? 'IATF inicial' : (r === 2 ? 'Ressincronização' : (r - 1) + 'ª ressincronização');
+const rodCurto = r => r === 1 ? 'IATF 1' : 'Ressinc. ' + (r - 1);
+
+function analisarNome(nome) {
+  const r = {}; const n = nome || '';
+  const p = n.split(/\s+-\s+/);
+  if (p.length >= 2 && /^[A-Za-zÀ-ú]{1,4}$/.test(p[1].trim())) r.fazenda = p[1].trim().toUpperCase();
+  const c = n.match(/\bCr\s*(\d+)/i); if (c) r.carimbo = 'Cr' + c[1];
+  const e = n.match(/\bEM\s*(\d{2}\/\d{2})/i); if (e) r.estacao = e[1];
+  const low = n.toLowerCase();
+  if (/novilh|\bnov\b/.test(low)) r.categoria = 'Novilhas';
+  else if (/prim/.test(low)) r.categoria = 'Primíparas';
+  else if (/mult/.test(low)) r.categoria = 'Multíparas';
+  else if (/solt/.test(low)) r.categoria = 'Solteiras';
+  return r;
+}
+// Regra: acrescentar apenas a letra R após o número do lote (Lt03 → Lt03R → Lt03RR)
+function nomeRessinc(nome) {
+  const m = (nome || '').match(/^(\s*[A-Za-zÀ-ú]+\s*\d+R*)/);
+  return m ? m[1] + 'R' + nome.slice(m[1].length) : (nome || 'Lote') + ' R';
+}
+function curto(l) {
+  const m = (l.nome || '').match(/^\s*([A-Za-zÀ-ú]+\s*\d+R*)/);
+  const base = m ? m[1].replace(/\s+/g, '') : (l.nome || '').slice(0, 12);
+  return l.fazenda ? base + ' ' + l.fazenda : base;
+}
+const nomeFaz = s => { const f = S.cfg.fazendas.find(x => x.sigla === s); return f ? f.nome : (s || '—'); };
+
+const porId = id => S.lotes.find(l => l.id === id);
+const filhoDe = l => S.lotes.find(c => c.origemId === l.id);
+function raiz(l) { let x = l, g = 0; while (x && x.origemId && porId(x.origemId) && g++ < 12) x = porId(x.origemId); return x; }
+function cadeia(r) { const a = [r]; let x = r, g = 0, f; while ((f = filhoDe(x)) && g++ < 12) { a.push(f); x = f; } return a; }
+const raizes = lotes => lotes.filter(l => !l.origemId || !porId(l.origemId));
+
+function met(l) {
+  const impl = +l.implantadas || 0, ins = +l.inseminadas || 0, dg = l.dg;
+  const diag = dg ? +dg.diagnosticadas || 0 : 0, pr = dg ? +dg.prenhas || 0 : 0;
+  const fd = l.dgFinal ? +l.dgFinal.diagnosticadas || 0 : 0, fp = l.dgFinal ? +l.dgFinal.prenhas || 0 : 0;
+  return {impl, ins, diag, pr, vaz: dg ? diag - pr : null, servico: pct(ins, impl), concepcao: dg ? pct(pr, ins) : null,
+    prenhez: dg ? pct(pr, diag) : null, pVaz: dg ? pct(diag - pr, diag) : null, fd, fp, final: l.dgFinal ? pct(fp, fd) : null};
+}
+function familia(r) {
+  const ch = cadeia(r), ms = ch.map(met);
+  const expostas = ms[0].impl, prIATF = soma(ms, m => m.pr);
+  const fd = soma(ms, m => m.fd), fp = soma(ms, m => m.fp);
+  return {r, ch, ms, expostas, prIATF, acumulada: ch.some(x => x.dg) ? pct(prIATF, expostas) : null, fd, fp, final: fd ? pct(fp, fd) : null};
+}
+// Agregado de qualquer conjunto de lotes (as fórmulas do prompt)
+function agreg(lotes) {
+  const ms = lotes.map(met), comDG = lotes.map((l, i) => l.dg ? ms[i] : null).filter(Boolean);
+  const r1 = lotes.filter(l => rod(l) === 1).map(met);
+  const expostas = soma(r1, m => m.impl), implTot = soma(ms, m => m.impl), insTot = soma(ms, m => m.ins);
+  const diag = soma(comDG, m => m.diag), pr = soma(comDG, m => m.pr), insDG = soma(comDG, m => m.ins);
+  const fd = soma(ms, m => m.fd), fp = soma(ms, m => m.fp);
+  return {n: lotes.length, expostas, implTot, reimpl: implTot - expostas, insTot, insR1: soma(r1, m => m.ins), prR1: soma(lotes.filter(l => rod(l) === 1 && l.dg).map(met), m => m.pr),
+    diag, pr, vaz: diag - pr, servico: pct(insTot, implTot), concepcao: pct(pr, insDG), prenhez: pct(pr, diag),
+    acumulada: pct(pr, expostas), fd, fp, final: fd ? pct(fp, fd) : null};
+}
+function agrupar(lotes, chave) {
+  const g = new Map();
+  lotes.forEach(l => { const k = chave(l) || '—'; if (!g.has(k)) g.set(k, []); g.get(k).push(l); });
+  return [...g.entries()].sort((a, b) => natural(a[0], b[0]));
+}
+function filtrar(f = {}) {
+  return S.lotes.filter(l => {
+    if (f.estacao && l.estacao !== f.estacao) return false;
+    if (f.fazenda && l.fazenda !== f.fazenda) return false;
+    if (f.categoria && l.categoria !== f.categoria) return false;
+    if (f.lote && raiz(l).id !== f.lote) return false;
+    if (f.de && (!l.d0 || l.d0 < f.de)) return false;
+    if (f.ate && (!l.d0 || l.d0 > f.ate)) return false;
+    return true;
+  });
+}
+function ordenarFamilias(lotes) {
+  const ids = new Set(lotes.map(l => l.id)), out = [];
+  raizes(S.lotes).sort((a, b) => natural(a.fazenda + a.nome, b.fazenda + b.nome))
+    .forEach(r => cadeia(r).forEach(l => { if (ids.has(l.id)) out.push(l); }));
+  lotes.forEach(l => { if (!out.includes(l)) out.push(l); });
+  return out;
+}
+
+// ---------------- agenda automática de manejos ----------------
+const TIPOS = {
+  D0: {t: 'D0 · Implante', c: '#1f7f99'}, D0R: {t: 'D0 Ressinc.', c: '#6a52b8'}, RET: {t: 'Retirada do implante', c: '#8a978d'},
+  IA: {t: 'IATF', c: '#2a8a4a'}, DG: {t: 'DG', c: '#c98200'}, DGF: {t: 'DG final', c: '#b3261e'}
+};
+function eventos(lotes = S.lotes) {
+  const ev = [], t = hoje(), c = S.cfg;
+  for (const l of lotes) {
+    if (!l.d0) continue;
+    const r = rod(l) > 1, ia = l.dataIA || addDias(l.d0, c.diasIA);
+    ev.push({data: l.d0, tipo: r ? 'D0R' : 'D0', lote: l, feito: l.d0 < t || l.inseminadas > 0});
+    ev.push({data: addDias(l.d0, c.diasRetirada), tipo: 'RET', lote: l, feito: addDias(l.d0, c.diasRetirada) < t || l.inseminadas > 0});
+    ev.push({data: ia, tipo: 'IA', lote: l, feito: l.inseminadas > 0});
+    ev.push({data: l.dg ? l.dg.data : addDias(ia, c.diasDG), tipo: 'DG', nomeTipo: dgNome(l), lote: l, feito: !!l.dg});
+  }
+  for (const r of raizes(lotes)) {
+    const ch = cadeia(r), ult = ch[ch.length - 1], fam = ch.some(x => x.dgFinal);
+    const comFinal = ch.find(x => x.dgFinal);
+    if (comFinal) ev.push({data: comFinal.dgFinal.data, tipo: 'DGF', lote: comFinal, feito: true});
+    else if (ult.ressinc === 'nao' && ult.dataIA) ev.push({data: addDias(ult.dataIA, c.diasDGFinal), tipo: 'DGF', lote: r, feito: fam});
+  }
+  ev.forEach(e => { e.atraso = !e.feito && e.data < t; e.raiz = raiz(e.lote).id; });
+  return ev.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : natural(a.lote.nome, b.lote.nome));
+}
+// junta manejos do mesmo grupo no mesmo dia (ex.: DG1 + D0 Ressinc. viram um manejo só)
+function juntar(evs) {
+  const m = new Map();
+  evs.forEach(e => { const k = e.data + '|' + e.raiz; if (!m.has(k)) m.set(k, []); m.get(k).push(e); });
+  return [...m.values()].map(g => ({data: g[0].data, itens: g, atraso: g.some(e => e.atraso), feito: g.every(e => e.feito),
+    titulo: g.map(e => e.nomeTipo || TIPOS[e.tipo].t).join(' + '), lote: g[0].lote, cor: TIPOS[g[0].tipo].c}));
+}
+
+// ---------------- estado ----------------
+const S = {
+  lotes: [], cfg: JSON.parse(JSON.stringify(CFG0)), user: null, modo: 'local', sync: {estado: 'local', pend: 0},
+  view: 'inicio', param: null, pilha: [], busca: '', filtroSt: 'todos', fIni: {estacao: '', fazenda: ''},
+  fRel: {estacao: '', fazenda: '', categoria: '', lote: '', de: '', ate: ''}, relTipo: 'lote', cal: null, exemplo: false,
+  usuarios: [], mostrarTodosDGF: false
+};
+let charts = [];
+
+// ---------------- persistência ----------------
+const K_DADOS = 'giatf.dados.v1', K_CFG = 'giatf.cfg.v1', K_UI = 'giatf.ui.v1';
+function carregarLocal() {
+  const d = ls.get(K_DADOS, null);
+  if (d) { S.lotes = d.lotes || []; S.exemplo = !!d.exemplo; }
+  S.cfg = Object.assign(JSON.parse(JSON.stringify(CFG0)), ls.get(K_CFG, {}));
+  const ui = ls.get(K_UI, {});
+  S.user = {nome: 'Usuário deste aparelho', perfil: PERFIS[ui.perfil] ? ui.perfil : 'Administrador', local: true};
+}
+function gravarLocal() { if (S.modo === 'local') ls.set(K_DADOS, {lotes: S.lotes, exemplo: S.exemplo}); }
+const limpar = o => JSON.parse(JSON.stringify(o));
+
+const Dados = {
+  salvar(lista) {
+    lista.forEach(l => {
+      l.atualizadoEm = agora(); if (!l.criadoEm) l.criadoEm = l.atualizadoEm;
+      if (S.user && !l.criadoPor) l.criadoPor = S.user.nome;
+      const i = S.lotes.findIndex(x => x.id === l.id); if (i >= 0) S.lotes[i] = l; else S.lotes.push(l);
+    });
+    if (S.modo === 'nuvem') { gravarCache(); enfileirar(lista.map(l => ({op: 'up', id: l.id, linha: paraLinha(l)}))); }
+    else gravarLocal();
+  },
+  excluir(ids) {
+    S.lotes = S.lotes.filter(l => !ids.includes(l.id));
+    if (S.modo === 'nuvem') { gravarCache(); enfileirar(ids.map(id => ({op: 'del', id}))); }
+    else gravarLocal();
+  },
+  salvarCfg(cfg) {
+    S.cfg = cfg;
+    if (S.modo === 'nuvem') { ls.set(K_CFGN, cfg); enfileirar([{op: 'cfg', id: 'cfg', cfg: limpar(cfg)}]); }
+    else ls.set(K_CFG, cfg);
+  }
+};
+const pode = k => !!(S.user && PERFIS[S.user.perfil] && PERFIS[S.user.perfil][k]);
+
+// ---------------- interface: base ----------------
+const TITULOS = {inicio: 'Painel da estação', lotes: 'Lotes', manejos: 'Diagnósticos', agenda: 'Agenda reprodutiva', relatorios: 'Relatórios',
+  config: 'Configurações', lote: 'Lote', loteForm: 'Lote', dg: 'Diagnóstico de gestação', dgfinal: 'Diagnóstico final', usuarios: 'Usuários', login: 'Entrar'};
+const ABAS = ['inicio', 'lotes', 'manejos', 'agenda', 'relatorios'];
+
+function go(view, param = null, empilhar = true) {
+  if (empilhar && !ABAS.includes(view)) S.pilha.push({view: S.view, param: S.param});
+  if (ABAS.includes(view)) S.pilha = [];
+  S.view = view; S.param = param;
+  if (!NO_ARTEFATO && empilhar) try { history.pushState({v: view}, ''); } catch (e) {}
+  render(); window.scrollTo(0, 0);
+}
+function irPara(view, id) { const t = S.pilha[S.pilha.length - 1]; if (t && t.view === view && t.param === id) S.pilha.pop(); go(view, id, false); }
+function voltar() {
+  const p = S.pilha.pop();
+  if (p) { S.view = p.view; S.param = p.param; } else S.view = 'inicio';
+  render(); window.scrollTo(0, 0);
+}
+window.addEventListener('popstate', () => { if (!NO_ARTEFATO && $('#ov').hidden) voltar(); else fecharModal(); });
+
+let tToast;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(tToast); tToast = setTimeout(() => t.hidden = true, 3800); }
+
+let resolverModal = null;
+function modal(html, onOpen) {
+  $('#sheet').innerHTML = html; $('#ov').hidden = false;
+  const f = $('#sheet').querySelector('input,button'); if (f) setTimeout(() => f.focus(), 30);
+  if (onOpen) onOpen($('#sheet'));
+  return new Promise(r => resolverModal = r);
+}
+function fecharModal(v = null) { $('#ov').hidden = true; $('#sheet').innerHTML = ''; if (resolverModal) { const r = resolverModal; resolverModal = null; r(v); } }
+function confirmar(titulo, texto, ok = 'Confirmar', perigo = false) {
+  return modal(`<h2>${h(titulo)}</h2><p class="sub">${h(texto)}</p><div class="acts">
+    <button class="btn" data-modal="0">Cancelar</button><button class="btn ${perigo ? 'danger' : 'pri'}" data-modal="1">${h(ok)}</button></div>`);
+}
+$('#ov').addEventListener('click', e => { if (e.target.id === 'ov') fecharModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ov').hidden) fecharModal(); });
+
+function atualizarTopo() {
+  const sub = !ABAS.includes(S.view) && S.view !== 'login';
+  $('#btVoltar').hidden = !sub; $('#logo').hidden = sub;
+  let t = TITULOS[S.view] || 'Gestão Reprodutiva IATF';
+  if (S.view === 'lote' && porId(S.param)) t = curto(porId(S.param));
+  $('#titulo').textContent = t;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === S.view));
+  $('#nav').hidden = S.view === 'login';
+  const p = $('#sync'), s = S.sync;
+  p.className = 'pill ' + ({online: 'on', offline: 'off', pendente: 'pend'}[s.estado] || '');
+  p.querySelector('span').textContent = {local: 'Modo local', online: 'Online', offline: 'Offline', pendente: 'Sincronizando ' + s.pend, conectando: 'Conectando…'}[s.estado] || s.estado;
+}
+
+function render() {
+  charts.forEach(c => { try { c.destroy(); } catch (e) {} }); charts = [];
+  atualizarTopo();
+  const V = {inicio: vInicio, lotes: vLotes, lote: vLote, loteForm: vLoteForm, manejos: vManejos, dg: vDG, dgfinal: vDGFinal,
+    agenda: vAgenda, relatorios: vRelatorios, config: vConfig, usuarios: vUsuarios, login: vLogin, espera: vEspera}[S.view] || vInicio;
+  let html; try { html = V(); } catch (e) { console.error(e); html = `<div class="card"><h2>Algo deu errado nesta tela</h2><p class="sub">${h(e.message)}</p></div>`; }
+  $('#main').innerHTML = html;
+  const fab = (['lotes', 'inicio'].includes(S.view) && pode('lote') && S.lotes.length) ? '<button class="fab" data-act="novoLote">+ Novo lote</button>' : '';
+  if (fab) $('#main').insertAdjacentHTML('beforeend', fab);
+  if (posRender[S.view]) try { posRender[S.view](); } catch (e) { console.error(e); }
+}
+const posRender = {};
+
+const opts = (lista, sel, vazio) => (vazio != null ? `<option value="">${h(vazio)}</option>` : '') +
+  lista.map(o => { const v = typeof o === 'object' ? o.v : o, t = typeof o === 'object' ? o.t : o; return `<option value="${h(v)}"${String(v) === String(sel) ? ' selected' : ''}>${h(t)}</option>`; }).join('');
+const estacoes = () => [...new Set(S.lotes.map(l => l.estacao).filter(Boolean).concat(S.cfg.estacao))].sort().reverse();
+const fazendasUsadas = () => [...new Set(S.cfg.fazendas.map(f => f.sigla).concat(S.lotes.map(l => l.fazenda).filter(Boolean)))];
+const tagSt = l => { const s = ST[status(l)]; return `<span class="tag ${s.c}">${h(s.t)}</span>`; };
+
+function vVazio() {
+  return `<div class="card vazio"><img src="icons/icon-192.png" width="72" height="72" alt="">
+    <h2 style="margin-top:12px">Nenhum lote cadastrado</h2>
+    <p>Cadastre o primeiro lote da estação de monta com nome, categoria, quantidade implantada e D0. O app calcula as datas de IA e DG e acompanha o lote até o DG final.</p>
+    ${pode('lote') ? `<div class="acts" style="justify-content:center"><button class="btn pri" data-act="novoLote">Cadastrar lote</button>${S.modo === 'local' ? '<button class="btn" data-act="exemplo">Ver com dados de exemplo</button>' : ''}</div>` : ''}</div>`;
+}
+const bannerExemplo = () => S.exemplo ? `<div class="banner"><span>Você está vendo <b>dados de exemplo</b>. Apague quando for lançar os seus lotes.</span><button class="btn" data-act="apagarExemplo">Apagar exemplo</button></div>` : '';
+
+// ---------------- PAINEL ----------------
+function vInicio() {
+  if (!S.lotes.length) return vVazio();
+  const f = S.fIni, ls_ = filtrar(f), a = agreg(ls_);
+  const st = ls_.map(status), ev = juntar(eventos(ls_).filter(e => !e.feito));
+  const t = hoje(), em7 = addDias(t, 7);
+  const prox = ev.filter(e => e.data >= t && e.data <= em7), atras = ev.filter(e => e.atraso);
+  const decid = ls_.filter(l => status(l) === 'decisao');
+  const emRess = ls_.filter(l => rod(l) > 1 && ATIVOS.includes(status(l))).length;
+  const E = a.expostas || 1;
+  const fun = [
+    ['Matrizes expostas (implantadas na IATF inicial)', a.expostas, 'var(--pri)'],
+    ['Inseminadas na IATF inicial', a.insR1, 'var(--pri2)'],
+    ['Prenhas da IATF inicial (DG1)', a.prR1, 'var(--ok)'],
+    ['Prenhas acumuladas na IATF (DG1 + ressinc.)', a.pr, 'var(--ress)']
+  ];
+  const linFun = fun.map(([lb, v, c]) => `<div class="fr"><span class="lb">${h(lb)}</span><span class="vl">${fN(v)} <small class="sub">${fP(pct(v, E))}</small></span><div class="bar"><i style="width:${Math.min(100, (v || 0) / E * 100).toFixed(1)}%;background:${c}"></i></div></div>`);
+  if (a.fd) linFun.push(`<div class="fr"><span class="lb">Prenhez no DG final (${fN(a.fd)} diagnosticadas nos lotes com DG final)</span><span class="vl">${fN(a.fp)} <small class="sub">${fP(a.final)}</small></span><div class="bar"><i style="width:${(a.final || 0).toFixed(1)}%;background:var(--fin)"></i></div></div>`);
+  const alerts = [
+    ...decid.map(l => `<button class="alert bad" data-go="lote" data-id="${h(l.id)}"><b>Decidir</b><span>${h(curto(l))}: as vazias do ${dgNome(l)} vão para ressincronização?</span></button>`),
+    ...atras.slice(0, 6).map(e => `<button class="alert bad" data-go="lote" data-id="${h(e.lote.id)}"><b>Atrasado</b><span>${h(e.titulo)} de ${h(curto(e.lote))} — previsto ${fD(e.data)} (${difDias(t, e.data)} dias)</span></button>`),
+    ...prox.slice(0, 6).map(e => `<button class="alert" data-go="lote" data-id="${h(e.lote.id)}"><b>${e.data === t ? 'Hoje' : fDc(e.data)}</b><span>${h(e.titulo)} · ${h(curto(e.lote))}</span></button>`)
+  ];
+  return `${bannerExemplo()}
+  <div class="filtros"><select id="fIniEst" aria-label="Estação">${opts(estacoes().map(e => ({v: e, t: 'Estação ' + e})), f.estacao, 'Estação: todas')}</select>
+  <select id="fIniFaz" aria-label="Fazenda">${opts(fazendasUsadas().map(s => ({v: s, t: nomeFaz(s)})), f.fazenda, 'Fazenda: todas')}</select></div>
+  <div class="card"><div class="hero"><div><span class="sub">Taxa acumulada da estação</span><div class="big">${fP(a.acumulada)}</div>
+    <span class="sub">${fN(a.pr)} prenhas por IATF de ${fN(a.expostas)} expostas${a.final != null ? ` · DG final ${fP(a.final)}` : ''}</span></div>
+    <div class="funil">${linFun.join('')}</div></div></div>
+  <div class="kpis">
+    <button class="kpi" data-go="lotes" data-st="ativos"><b>${st.filter(s => ATIVOS.includes(s)).length}</b><span>Lotes ativos</span><small>${ls_.length} lotes no total</small></button>
+    <button class="kpi" data-go="lotes"><b>${fN(a.expostas)}</b><span>Matrizes implantadas</span><small>+${fN(a.reimpl)} reimplantadas na ressinc.</small></button>
+    <button class="kpi" data-go="lotes"><b>${fN(a.insTot)}</b><span>Matrizes inseminadas</span><small>Taxa de serviço ${fP(a.servico)}</small></button>
+    <button class="kpi" data-go="lotes"><b>${fN(a.pr)}</b><span>Matrizes prenhas</span><small>Concepção ${fP(a.concepcao)}</small></button>
+    <button class="kpi" data-go="relatorios"><b>${fP(a.prenhez)}</b><span>Taxa média de prenhez</span><small>${fN(a.diag)} diagnosticadas</small></button>
+    <button class="kpi ${st.filter(s => s === 'aguardando').length ? 'warn' : ''}" data-go="manejos"><b>${st.filter(s => s === 'aguardando').length}</b><span>Lotes aguardando DG</span><small>${decid.length} com decisão pendente</small></button>
+    <button class="kpi" data-go="lotes" data-st="ressinc"><b>${emRess}</b><span>Lotes em ressincronização</span><small>${fN(soma(ls_.filter(l => rod(l) > 1 && ATIVOS.includes(status(l))), l => +l.implantadas))} matrizes</small></button>
+    <button class="kpi" data-go="agenda"><b>${prox.length}</b><span>Próximos manejos (7 dias)</span><small>${atras.length ? atras.length + ' atrasado(s)' : 'Nada atrasado'}</small></button>
+  </div>
+  ${alerts.length ? `<div class="card"><h2>Alertas e próximos manejos</h2>${alerts.join('')}</div>` : ''}
+  <div class="grid2">
+    <div class="card"><h2>Taxa de prenhez por lote</h2><p class="sub">DG de cada rodada (IATF inicial e ressincronizações)</p><div class="chart tall" id="wc1"><canvas id="c1"></canvas></div></div>
+    <div class="card"><h2>Prenhez por categoria</h2><p class="sub">IATF inicial, ressincronização e acumulada</p><div class="chart"><canvas id="c2"></canvas></div></div>
+    <div class="card"><h2>Evolução da estação de monta</h2><p class="sub">Prenhez acumulada (% das expostas) a cada DG</p><div class="chart"><canvas id="c3"></canvas></div></div>
+    <div class="card"><h2>IATF inicial × ressincronizações</h2><p class="sub">Serviço, concepção e prenhez por rodada</p><div class="chart"><canvas id="c4"></canvas></div></div>
+  </div>
+  ${painelAnalitico(ls_)}`;
+}
+function painelAnalitico(lotes) {
+  const fazs = agrupar(lotes, l => l.fazenda), prots = agrupar(lotes, l => l.protocolo || 'Não informado');
+  const rk = ranking(lotes).slice(0, 5);
+  return `<div class="sec"><h2>Painel analítico</h2></div><div class="grid2">
+    <div class="card"><h2>Resultado das matrizes expostas</h2><p class="sub">Destino das fêmeas da estação até agora</p><div class="chart"><canvas id="c5"></canvas></div></div>
+    <div class="card"><h2>Comparação entre fazendas</h2><div class="chart"><canvas id="c6"></canvas></div></div>
+    <div class="card"><h2>Ranking dos melhores lotes</h2><p class="sub">Maior taxa de prenhez no DG (mínimo 10 diagnosticadas)</p>
+      ${rk.length ? `<div class="rk">${rk.map((x, i) => `<div data-go="lote" data-id="${h(x.l.id)}" style="cursor:pointer"><i>${i + 1}º</i><span class="n">${h(x.l.nome)}<small>${h(x.l.categoria)} · ${rodCurto(rod(x.l))} · ${fN(x.m.pr)}/${fN(x.m.diag)}</small></span><b>${fP(x.m.prenhez)}</b></div>`).join('')}</div>` : '<p class="sub">Aparece após os primeiros diagnósticos.</p>'}</div>
+    <div class="card"><h2>Eficiência de cada protocolo</h2><div class="scroll"><table class="tb"><thead><tr><th>Protocolo</th><th>Lotes</th><th>Insem.</th><th>Serviço</th><th>Concepção</th><th>Prenhez</th></tr></thead><tbody>
+      ${prots.map(([k, g]) => { const a = agreg(g); return `<tr><td>${h(k)}</td><td>${g.length}</td><td>${fN(a.insTot)}</td><td>${fP(a.servico)}</td><td>${fP(a.concepcao)}</td><td>${fP(a.prenhez)}</td></tr>`; }).join('')}
+      </tbody></table></div><p class="help">Concepção = prenhas ÷ inseminadas · Prenhez = prenhas ÷ diagnosticadas</p></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Comparação entre categorias</h2><div class="scroll"><table class="tb"><thead><tr><th>Categoria</th><th>Expostas</th><th>Serviço</th><th>Prenhez DG1</th><th>Prenhez ressinc.</th><th>Acumulada</th><th>DG final</th></tr></thead><tbody>
+    ${agrupar(lotes, l => l.categoria).map(([k, g]) => { const a = agreg(g), r1 = agreg(g.filter(l => rod(l) === 1)), rr = agreg(g.filter(l => rod(l) > 1)); return `<tr><td>${h(k)}</td><td>${fN(a.expostas)}</td><td>${fP(a.servico)}</td><td>${fP(r1.prenhez)}</td><td>${fP(rr.prenhez)}</td><td>${fP(a.acumulada)}</td><td>${fP(a.final)}</td></tr>`; }).join('')}
+    </tbody></table></div></div>`;
+}
+function ranking(lotes) {
+  return lotes.filter(l => l.dg && (+l.dg.diagnosticadas || 0) >= 10).map(l => ({l, m: met(l)}))
+    .sort((a, b) => b.m.prenhez - a.m.prenhez || b.m.diag - a.m.diag);
+}
+
+// ---------------- gráficos ----------------
+function corVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#888'; }
+function grafico(id, cfg) {
+  const c = document.getElementById(id); if (!c || !window.Chart) return;
+  Chart.defaults.color = corVar('--ink2'); Chart.defaults.borderColor = corVar('--line');
+  Chart.defaults.font.family = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; Chart.defaults.font.size = 12;
+  cfg.options = Object.assign({responsive: true, maintainAspectRatio: false, animation: {duration: 350}}, cfg.options || {});
+  charts.push(new Chart(c, cfg));
+}
+const corRod = r => r === 1 ? corVar('--ok') : r === 2 ? corVar('--ress') : corVar('--ress2');
+const eixoPct = (max = 100) => ({beginAtZero: true, max, ticks: {callback: v => v + '%'}});
+const tipPct = {callbacks: {label: c => `${c.dataset.label ? c.dataset.label + ': ' : ''}${fP(c.parsed.y ?? c.parsed.x ?? c.parsed)}`}};
+posRender.inicio = () => {
+  const ls_ = filtrar(S.fIni); if (!ls_.length) return;
+  const comDG = ordenarFamilias(ls_.filter(l => l.dg));
+  const w1 = $('#wc1'); if (w1) w1.style.height = Math.max(160, comDG.length * 30 + 50) + 'px';
+  grafico('c1', {type: 'bar', data: {labels: comDG.map(curto), datasets: [{data: comDG.map(l => +met(l).prenhez.toFixed(1)), backgroundColor: comDG.map(l => corRod(rod(l))), borderRadius: 5}]},
+    options: {indexAxis: 'y', plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => `${fP(c.parsed.x)} · ${dgNome(comDG[c.dataIndex])}`}}}, scales: {x: eixoPct()}}});
+  const cats = agrupar(ls_, l => l.categoria);
+  grafico('c2', {type: 'bar', data: {labels: cats.map(c => c[0]), datasets: [
+    {label: 'IATF inicial', data: cats.map(([, g]) => r1(agreg(g.filter(l => rod(l) === 1)).prenhez)), backgroundColor: corVar('--ok'), borderRadius: 4},
+    {label: 'Ressinc.', data: cats.map(([, g]) => r1(agreg(g.filter(l => rod(l) > 1)).prenhez)), backgroundColor: corVar('--ress'), borderRadius: 4},
+    {label: 'Acumulada', data: cats.map(([, g]) => r1(agreg(g).acumulada)), backgroundColor: corVar('--pri2'), borderRadius: 4}]},
+    options: {plugins: {tooltip: tipPct, legend: {position: 'bottom'}}, scales: {y: eixoPct()}}});
+  const dgs = ls_.filter(l => l.dg).sort((a, b) => a.dg.data < b.dg.data ? -1 : 1), E = agreg(ls_).expostas;
+  let acc = 0; const pts = [];
+  dgs.forEach(l => { acc += +l.dg.prenhas || 0; const last = pts[pts.length - 1]; if (last && last.x === l.dg.data) last.y = acc; else pts.push({x: l.dg.data, y: acc}); });
+  grafico('c3', {type: 'line', data: {labels: pts.map(p => fDc(p.x)), datasets: [{label: 'Prenhez acumulada', data: pts.map(p => r1(pct(p.y, E))), borderColor: corVar('--pri2'), backgroundColor: corVar('--pri2'), tension: .25, fill: false, pointRadius: 4}]},
+    options: {plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => `${fP(c.parsed.y)} · ${fN(pts[c.dataIndex].y)} prenhas`}}}, scales: {y: eixoPct()}}});
+  const rods = agrupar(ls_, l => rod(l)).sort((a, b) => a[0] - b[0]);
+  grafico('c4', {type: 'bar', data: {labels: rods.map(r => rodCurto(+r[0])), datasets: [
+    {label: 'Serviço', data: rods.map(([, g]) => r1(agreg(g).servico)), backgroundColor: corVar('--vazia'), borderRadius: 4},
+    {label: 'Concepção', data: rods.map(([, g]) => r1(agreg(g).concepcao)), backgroundColor: corVar('--ress'), borderRadius: 4},
+    {label: 'Prenhez', data: rods.map(([, g]) => r1(agreg(g).prenhez)), backgroundColor: corVar('--ok'), borderRadius: 4}]},
+    options: {plugins: {tooltip: tipPct, legend: {position: 'bottom'}}, scales: {y: eixoPct()}}});
+  const a = agreg(ls_), pRess = a.pr - a.prR1;
+  const aguard = soma(ls_.filter(l => !l.dg), l => +l.implantadas);
+  const vaz = Math.max(0, a.expostas - a.pr - aguard);
+  grafico('c5', {type: 'doughnut', data: {labels: ['Prenhas IATF inicial', 'Prenhas ressinc.', 'Em protocolo / aguardando DG', 'Vazias ou descarte'],
+    datasets: [{data: [a.prR1, pRess, aguard, vaz], backgroundColor: [corVar('--ok'), corVar('--ress'), '#e0a526', corVar('--vazia')], borderWidth: 0}]},
+    options: {cutout: '58%', plugins: {legend: {position: 'bottom'}, tooltip: {callbacks: {label: c => `${c.label}: ${fN(c.parsed)} (${fP(pct(c.parsed, a.expostas))})`}}}}});
+  const fz = agrupar(ls_, l => l.fazenda);
+  grafico('c6', {type: 'bar', data: {labels: fz.map(f => nomeFaz(f[0])), datasets: [
+    {label: 'Prenhez DG1', data: fz.map(([, g]) => r1(agreg(g.filter(l => rod(l) === 1)).prenhez)), backgroundColor: corVar('--ok'), borderRadius: 4},
+    {label: 'Acumulada', data: fz.map(([, g]) => r1(agreg(g).acumulada)), backgroundColor: corVar('--pri2'), borderRadius: 4},
+    {label: 'DG final', data: fz.map(([, g]) => r1(agreg(g).final)), backgroundColor: corVar('--fin'), borderRadius: 4}]},
+    options: {plugins: {tooltip: tipPct, legend: {position: 'bottom'}}, scales: {y: eixoPct()}}});
+};
+const r1 = v => v == null ? null : +v.toFixed(1);
+
+// ---------------- LOTES ----------------
+function vLotes() {
+  if (!S.lotes.length) return vVazio();
+  const q = S.busca.trim().toLowerCase(), fs = S.filtroSt;
+  const FL = [['todos', 'Todos'], ['ativos', 'Ativos'], ['protocolo', 'Em protocolo'], ['aguardando', 'Aguardando DG'], ['decisao', 'Decidir'], ['ressinc', 'Em ressinc.'], ['encerrado', 'Encerrados']];
+  let ls_ = S.lotes.filter(l => !q || [l.nome, l.categoria, l.fazenda, nomeFaz(l.fazenda), l.protocolo].join(' ').toLowerCase().includes(q));
+  ls_ = ls_.filter(l => { const s = status(l);
+    return fs === 'todos' || (fs === 'ativos' && ATIVOS.includes(s)) || (fs === 'ressinc' && rod(l) > 1 && ATIVOS.includes(s)) || (fs === 'encerrado' && ['encerrado', 'finalizado', 'ressinc'].includes(s)) || s === fs; });
+  ls_ = ordenarFamilias(ls_);
+  return `${bannerExemplo()}<input type="search" id="busca" placeholder="Buscar lote, fazenda, categoria…" value="${h(S.busca)}" aria-label="Buscar" style="margin-bottom:10px">
+  <div class="chips">${FL.map(([k, t]) => `<button data-act="filtroSt" data-v="${k}" class="${fs === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <div class="list">${ls_.length ? ls_.map(itemLote).join('') : '<p class="sub">Nenhum lote neste filtro.</p>'}</div>`;
+}
+function itemLote(l) {
+  const m = met(l), r = rod(l);
+  return `<button class="item ${r === 2 ? 'filho' : r > 2 ? 'neto' : ''}" data-go="lote" data-id="${h(l.id)}">
+    <div class="nm">${h(l.nome)}</div>
+    <div class="tags">${tagSt(l)}<span class="tag">${h(l.categoria)}</span><span class="tag">${h(nomeFaz(l.fazenda))}</span>${r > 1 ? `<span class="tag s-res">${rodNome(r)}</span>` : ''}</div>
+    <div class="mini"><div><b>${fN(m.impl)}</b><span>Implant.</span></div><div><b>${l.inseminadas > 0 ? fN(m.ins) : '—'}</b><span>Insem.</span></div><div><b>${l.dg ? fN(m.pr) : '—'}</b><span>Prenhas</span></div><div><b>${fP(m.prenhez)}</b><span>${dgNome(l)}</span></div></div>
+    <div class="meta">D0 ${fD(l.d0)} · IA ${fD(l.dataIA)}${l.dg ? ' · ' + dgNome(l) + ' ' + fD(l.dg.data) : ''}</div></button>`;
+}
+
+function vLote() {
+  const l = porId(S.param); if (!l) return '<div class="card">Lote não encontrado.</div>';
+  const s = status(l), m = met(l), r = raiz(l), fam = familia(r), filho = filhoDe(l), orig = l.origemId ? porId(l.origemId) : null;
+  let passo = '';
+  if (s === 'protocolo' && pode('ia')) passo = `<div class="card"><h2>Próximo passo: registrar a IA</h2><p class="sub">IA prevista para ${fD(l.dataIA || addDias(l.d0, S.cfg.diasIA))}.</p><div class="acts"><button class="btn pri" data-act="regIA" data-id="${h(l.id)}">Registrar IA</button></div></div>`;
+  if (s === 'aguardando' && pode('dg')) { const prev = addDias(l.dataIA, S.cfg.diasDG);
+    passo = `<div class="card"><h2>Próximo passo: ${dgNome(l)}</h2><p class="sub">Previsto para ${fD(prev)}${prev < hoje() ? ' — <b style="color:var(--bad)">atrasado</b>' : ''}.</p><div class="acts"><button class="btn pri" data-go="dg" data-id="${h(l.id)}">Registrar ${dgNome(l)}</button></div></div>`; }
+  if (s === 'decisao' && pode('dg')) passo = perguntaRessinc(l);
+  if (s === 'decisao' && !pode('dg')) passo = `<div class="card"><p class="sub">Aguardando o veterinário decidir sobre a ressincronização das ${fN(m.vaz)} vazias.</p></div>`;
+  if (s === 'ressinc' && filho) passo = `<div class="card"><h2>Vazias em ressincronização</h2><p class="sub">${fN(m.vaz)} vazias do ${dgNome(l)} foram para o lote ${h(filho.nome)}.</p><div class="acts"><button class="btn pri" data-go="lote" data-id="${h(filho.id)}">Abrir ${h(curto(filho))}</button></div></div>`;
+  if (s === 'encerrado' && pode('dg')) passo = `<div class="card"><h2>IATF encerrada</h2><p class="sub">As vazias não foram ressincronizadas. Registre o DG final quando fizer o diagnóstico de fim de estação.</p><div class="acts"><button class="btn pri" data-go="dgfinal" data-id="${h(r.id)}">Registrar DG final</button></div></div>`;
+  return `<div class="card"><h2 style="overflow-wrap:anywhere">${h(l.nome)}</h2>
+    <div class="tags">${tagSt(l)}<span class="tag">${h(l.categoria)}</span>${rod(l) > 1 ? `<span class="tag s-res">${rodNome(rod(l))}</span>` : ''}</div>
+    <div class="kv" style="margin-top:12px">
+      <div><span>Fazenda / retiro</span><b>${h(nomeFaz(l.fazenda))}</b></div><div><span>Estação de monta</span><b>${h(l.estacao || '—')}</b></div>
+      <div><span>Carimbo</span><b>${h(l.carimbo || '—')}</b></div><div><span>Protocolo</span><b>${h(l.protocolo || '—')}</b></div>
+      <div><span>D0${rod(l) > 1 ? ' ressinc.' : ''}</span><b>${fD(l.d0)}</b></div><div><span>Data da IA</span><b>${fD(l.dataIA)}</b></div>
+      ${orig ? `<div><span>Lote de origem</span><b><a href="#" data-go="lote" data-id="${h(orig.id)}">${h(curto(orig))}</a></b></div>` : ''}
+    </div></div>
+  ${passo}
+  <div class="card"><h2>Indicadores do lote</h2>
+    <div class="res" style="margin-top:10px">
+      <div><b>${fN(m.impl)}</b><span>Implantadas</span></div><div><b>${l.inseminadas > 0 ? fN(m.ins) : '—'}</b><span>Inseminadas</span></div>
+      <div><b>${fP(m.servico)}</b><span>Taxa de serviço</span></div><div><b>${fP(m.concepcao)}</b><span>Taxa de concepção</span></div>
+      <div class="p"><b>${l.dg ? fN(m.pr) : '—'}</b><span>Prenhas ${dgNome(l)}</span></div><div class="v"><b>${l.dg ? fN(m.vaz) : '—'}</b><span>Vazias ${dgNome(l)}</span></div>
+      <div class="p"><b>${fP(m.prenhez)}</b><span>Taxa de prenhez ${dgNome(l)}</span></div><div class="v"><b>${fP(m.pVaz)}</b><span>% de vazias</span></div>
+    </div>
+    ${l.dg ? `<p class="help">${dgNome(l)} em ${fD(l.dg.data)} · ${fN(m.diag)} diagnosticadas</p>` : ''}
+    ${l.dgFinal ? `<p class="help"><b>DG final</b> em ${fD(l.dgFinal.data)}: ${fN(m.fp)} prenhas de ${fN(m.fd)} (${fP(m.final)})</p>` : ''}
+  </div>
+  <div class="card"><h2>Histórico do grupo</h2><p class="sub">IATF inicial e ressincronizações · acumulada ${fP(fam.acumulada)} (${fN(fam.prIATF)} de ${fN(fam.expostas)} expostas)${fam.final != null ? ` · DG final ${fP(fam.final)}` : ''}</p>
+    <div class="tl" style="margin-top:12px">${fam.ch.map((x, i) => { const mx = fam.ms[i]; return `<button class="ev ${x.id === l.id ? 'cur' : ''}" data-go="lote" data-id="${h(x.id)}">
+      <b>${rodNome(rod(x))} · ${h(curto(x))}</b><div class="sub">D0 ${fD(x.d0)} · IA ${fD(x.dataIA)} · ${fN(mx.impl)} impl. · ${x.inseminadas > 0 ? fN(mx.ins) : '—'} insem.</div>
+      <div class="sub">${x.dg ? `${dgNome(x)} ${fD(x.dg.data)}: <b>${fN(mx.pr)}/${fN(mx.diag)} = ${fP(mx.prenhez)}</b>` : `${dgNome(x)} pendente`}${x.ressinc ? ` · ressinc.: ${x.ressinc === 'sim' ? 'sim' : 'não'}` : ''}</div></button>`; }).join('')}</div></div>
+  <div class="acts">
+    ${pode('lote') ? `<button class="btn" data-go="loteForm" data-id="${h(l.id)}">Editar dados</button>` : ''}
+    ${pode('ia') && l.inseminadas > 0 ? `<button class="btn" data-act="regIA" data-id="${h(l.id)}">Corrigir IA</button>` : ''}
+    ${pode('dg') && l.dg ? `<button class="btn" data-go="dg" data-id="${h(l.id)}">Corrigir ${dgNome(l)}</button>` : ''}
+    ${pode('dg') && l.ressinc ? `<button class="btn" data-act="mudarDecisao" data-id="${h(l.id)}">Alterar decisão de ressinc.</button>` : ''}
+    ${pode('dg') && rod(l) === 1 && l.dg ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG final</button>` : ''}
+    ${pode('excluir') ? `<button class="btn danger" data-act="excluirLote" data-id="${h(l.id)}">Excluir lote</button>` : ''}
+  </div>`;
+}
+function perguntaRessinc(l) {
+  const m = met(l);
+  return `<div class="ask"><h2>As matrizes vazias irão para ressincronização?</h2>
+    <p>${dgNome(l)}: ${fN(m.pr)} prenhas e <b>${fN(m.vaz)} vazias</b>. Se sim, o app cria o lote <b>${h(nomeRessinc(l.nome))}</b> com as ${fN(m.vaz)} vazias, herdando categoria, fazenda, estação e histórico.</p>
+    <div class="acts"><button class="btn" data-act="ressinc" data-v="sim" data-id="${h(l.id)}">Sim, ressincronizar</button><button class="btn nao" data-act="ressinc" data-v="nao" data-id="${h(l.id)}">Não</button></div></div>`;
+}
+
+// ---------------- formulário de lote (inclui dados da ressincronização) ----------------
+function vLoteForm() {
+  const l = S.param ? porId(S.param) : null, novo = !l, rs = l && rod(l) > 1;
+  const v = l || {nome: '', categoria: '', fazenda: '', estacao: S.cfg.estacao, carimbo: '', protocolo: '', implantadas: '', d0: hoje(), dataIA: addDias(hoje(), S.cfg.diasIA), inseminadas: ''};
+  const orig = rs ? porId(l.origemId) : null;
+  return `<form class="card" data-form="lote" novalidate>
+    <h2>${novo ? 'Novo lote' : rs ? 'Dados da ressincronização' : 'Editar lote'}</h2>
+    ${rs ? `<p class="sub">Herdado de ${h(orig ? orig.nome : 'lote de origem')}: ${h(l.categoria)} · ${h(nomeFaz(l.fazenda))} · estação ${h(l.estacao)}</p>` : '<p class="sub">Campos com * são obrigatórios. Datas de IA e DG são calculadas pelo D0 e podem ser ajustadas.</p>'}
+    <div style="height:12px"></div>
+    <label class="f"><span>Nome do lote <em>*</em></span><input type="text" name="nome" id="fNome" value="${h(v.nome)}" placeholder="Lt03 - AF - Mult. Cr10 EM 26/27" autocomplete="off" required>
+      <small>${rs ? 'Lote de ressincronização: o R vem logo após o número.' : 'Ao digitar no padrão Lt03 - AF - Mult. Cr10 EM 26/27, o app preenche fazenda, categoria, carimbo e estação.'}</small></label>
+    ${rs ? '' : `
+    <div class="f"><span>Categoria animal <em>*</em></span><div class="seg">${CATS.map(c => `<label><input type="radio" name="categoria" value="${h(c)}"${v.categoria === c ? ' checked' : ''}><span>${h(c)}</span></label>`).join('')}</div></div>
+    <div class="row2"><label class="f"><span>Fazenda / retiro</span><input type="text" name="fazenda" list="dlFaz" value="${h(v.fazenda)}" placeholder="AF"><datalist id="dlFaz">${S.cfg.fazendas.map(f => `<option value="${h(f.sigla)}">${h(f.nome)}</option>`).join('')}</datalist></label>
+      <label class="f"><span>Estação de monta</span><input type="text" name="estacao" value="${h(v.estacao)}" placeholder="26/27"></label></div>
+    <div class="row2"><label class="f"><span>Carimbo</span><input type="text" name="carimbo" value="${h(v.carimbo)}" placeholder="Cr10"></label>
+      <label class="f"><span>Protocolo</span><input type="text" name="protocolo" list="dlProt" value="${h(v.protocolo)}" placeholder="P4 + BE 8 dias"><datalist id="dlProt">${S.cfg.protocolos.map(p => `<option value="${h(p)}">`).join('')}</datalist></label></div>`}
+    ${rs ? `<label class="f"><span>Protocolo da ressincronização</span><input type="text" name="protocolo" list="dlProt2" value="${h(v.protocolo)}"><datalist id="dlProt2">${S.cfg.protocolos.map(p => `<option value="${h(p)}">`).join('')}</datalist></label>` : ''}
+    <div class="row2"><label class="f"><span>${rs ? 'Data D0 ressincronização' : 'Data D0'} <em>*</em></span><input type="date" name="d0" id="fD0" value="${h(v.d0)}"></label>
+      <label class="f"><span>Quantidade implantada <em>*</em></span><input type="number" name="implantadas" inputmode="numeric" min="1" value="${h(v.implantadas)}">${rs && orig && orig.dg ? `<small>Vazias no ${dgNome(orig)}: ${fN(met(orig).vaz)}</small>` : ''}</label></div>
+    <div class="row2"><label class="f"><span>${rs ? 'Data IA ressincronização' : 'Data da inseminação (IA)'}</span><input type="date" name="dataIA" id="fIA" value="${h(v.dataIA)}"><small>Padrão: D0 + ${S.cfg.diasIA} dias</small></label>
+      <label class="f"><span>Quantidade inseminada</span><input type="number" name="inseminadas" inputmode="numeric" min="0" value="${h(v.inseminadas)}"><small>Preencha no dia da IA</small></label></div>
+    <div class="err" id="fErr"></div>
+    <div class="acts"><button type="button" class="btn" data-act="voltar">Cancelar</button><button class="btn pri" type="submit">${novo ? 'Cadastrar lote' : 'Salvar'}</button></div>
+  </form>`;
+}
+posRender.loteForm = () => {
+  const n = $('#fNome'), d0 = $('#fD0'), ia = $('#fIA');
+  let iaManual = !!(S.param && porId(S.param) && porId(S.param).dataIA && porId(S.param).d0 && difDias(porId(S.param).dataIA, porId(S.param).d0) !== S.cfg.diasIA);
+  ia.addEventListener('input', () => iaManual = true);
+  d0.addEventListener('input', () => { if (!iaManual && d0.value) ia.value = addDias(d0.value, S.cfg.diasIA); });
+  if (!S.param) n.addEventListener('input', () => {
+    const r = analisarNome(n.value), f = n.form;
+    if (r.fazenda) f.fazenda.value = r.fazenda; if (r.carimbo) f.carimbo.value = r.carimbo; if (r.estacao) f.estacao.value = r.estacao;
+    if (r.categoria) { const x = f.querySelector(`input[name=categoria][value="${r.categoria}"]`); if (x) x.checked = true; }
+  });
+};
+function salvarLoteForm(f) {
+  const old = S.param ? porId(S.param) : null, fd = new FormData(f), err = $('#fErr');
+  const v = k => (fd.get(k) || '').toString().trim();
+  const o = Object.assign({}, old || {id: uid(), rodada: 1, origemId: null, dg: null, ressinc: null, dgFinal: null});
+  o.nome = v('nome'); o.d0 = v('d0'); o.dataIA = v('dataIA') || (o.d0 ? addDias(o.d0, S.cfg.diasIA) : '');
+  o.implantadas = num(v('implantadas')); o.inseminadas = num(v('inseminadas')); o.protocolo = v('protocolo');
+  if (rod(o) === 1) { o.categoria = v('categoria'); o.fazenda = v('fazenda').toUpperCase(); o.estacao = v('estacao'); o.carimbo = v('carimbo'); }
+  const e = [];
+  if (!o.nome) e.push('Informe o nome do lote.');
+  if (!o.categoria) e.push('Escolha a categoria animal.');
+  if (!(o.implantadas > 0)) e.push('Informe a quantidade implantada.');
+  if (!o.d0) e.push('Informe a data D0.');
+  if (o.inseminadas != null && o.inseminadas > o.implantadas) e.push('Inseminadas não pode ser maior que implantadas.');
+  if (o.dataIA && o.d0 && o.dataIA < o.d0) e.push('A data da IA não pode ser antes do D0.');
+  if (S.lotes.some(x => x.id !== o.id && x.nome.trim().toLowerCase() === o.nome.toLowerCase())) e.push('Já existe um lote com esse nome.');
+  if (e.length) { err.innerHTML = e.map(h).join('<br>'); err.scrollIntoView({block: 'center'}); return; }
+  if (o.fazenda && !S.cfg.fazendas.some(x => x.sigla === o.fazenda) && pode('cfg')) Dados.salvarCfg(Object.assign({}, S.cfg, {fazendas: [...S.cfg.fazendas, {sigla: o.fazenda, nome: o.fazenda}]}));
+  Dados.salvar([o]); toast(old ? 'Lote salvo.' : 'Lote cadastrado.');
+  irPara('lote', o.id);
+}
+
+// ---------------- IA rápida ----------------
+async function regIA(id) {
+  const l = porId(id), prev = l.dataIA || addDias(l.d0, S.cfg.diasIA);
+  const r = await modal(`<form data-form="ia"><h2>Registrar IA · ${h(curto(l))}</h2><p class="sub">${fN(l.implantadas)} matrizes implantadas em ${fD(l.d0)}</p><div style="height:10px"></div>
+    <label class="f"><span>Data da IA</span><input type="date" name="data" value="${h(prev)}"></label>
+    <label class="f"><span>Quantidade inseminada</span><input type="number" name="qtd" inputmode="numeric" min="0" max="${h(l.implantadas)}" value="${h(l.inseminadas ?? l.implantadas)}"></label>
+    <div class="err" id="mErr"></div><div class="acts"><button type="button" class="btn" data-modal="0">Cancelar</button><button class="btn pri" type="submit">Salvar IA</button></div></form>`);
+  if (!r) return;
+  Dados.salvar([Object.assign({}, l, {dataIA: r.data, inseminadas: r.qtd})]); toast('IA registrada. Taxa de serviço ' + fP(pct(r.qtd, l.implantadas))); render();
+}
+
+// ---------------- DG (DG1, DG2…) ----------------
+function vDG() {
+  const l = porId(S.param); if (!l) return '';
+  const d = l.dg || {data: hoje(), diagnosticadas: l.inseminadas || l.implantadas, prenhas: ''};
+  return `<form class="card" data-form="dg" novalidate><h2>Diagnóstico de gestação ${rod(l)} (${dgNome(l)})</h2><p class="sub" style="overflow-wrap:anywhere">${h(l.nome)} · ${fN(l.inseminadas)} inseminadas em ${fD(l.dataIA)}</p><div style="height:12px"></div>
+    <label class="f"><span>Data do ${dgNome(l)}</span><input type="date" name="data" value="${h(d.data)}"><small>${l.dataIA ? difDias(d.data, l.dataIA) + ' dias após a IA' : ''}</small></label>
+    <div class="row2"><label class="f"><span>Matrizes diagnosticadas</span><input type="number" name="diag" id="dgD" inputmode="numeric" min="1" value="${h(d.diagnosticadas)}"></label>
+    <label class="f"><span>Matrizes prenhas</span><input type="number" name="pr" id="dgP" inputmode="numeric" min="0" value="${h(d.prenhas)}"></label></div>
+    <div class="res" id="dgRes"></div>
+    <p class="help">Taxa de prenhez ${dgNome(l)} = (prenhas ÷ diagnosticadas) × 100</p>
+    <div class="err" id="fErr"></div>
+    <div class="acts"><button type="button" class="btn" data-act="voltar">Cancelar</button><button class="btn pri" type="submit">Salvar ${dgNome(l)}</button></div></form>`;
+}
+posRender.dg = () => {
+  const calc = () => { const d = num($('#dgD').value) || 0, p = num($('#dgP').value) || 0;
+    $('#dgRes').innerHTML = `<div class="p"><b>${fN(p)}</b><span>Prenhas</span></div><div class="v"><b>${fN(Math.max(0, d - p))}</b><span>Vazias</span></div><div class="p"><b>${fP(pct(p, d))}</b><span>Taxa de prenhez</span></div><div class="v"><b>${fP(pct(d - p, d))}</b><span>% de vazias</span></div>`; };
+  $('#dgD').addEventListener('input', calc); $('#dgP').addEventListener('input', calc); calc();
+};
+async function salvarDG(f) {
+  const l = porId(S.param), d = num(f.diag.value), p = num(f.pr.value), err = $('#fErr');
+  const e = [];
+  if (!f.data.value) e.push('Informe a data do DG.');
+  if (!(d > 0)) e.push('Informe as matrizes diagnosticadas.');
+  if (p == null || p < 0) e.push('Informe as matrizes prenhas.');
+  if (d && p > d) e.push('Prenhas não pode ser maior que diagnosticadas.');
+  if (e.length) { err.innerHTML = e.join('<br>'); return; }
+  if (d > (l.implantadas || 0)) { if (!await confirmar('Conferir números', `Diagnosticadas (${d}) é maior que implantadas (${l.implantadas}). Salvar mesmo assim?`, 'Salvar')) return; }
+  const novo = Object.assign({}, l, {dg: {data: f.data.value, diagnosticadas: d, prenhas: p}});
+  Dados.salvar([novo]); irPara('lote', l.id);
+  if (!l.ressinc) toast(`${dgNome(l)} salvo: ${fP(pct(p, d))} de prenhez.`);
+  else { const fi = filhoDe(l); toast(fi && fi.implantadas !== d - p ? `${dgNome(l)} corrigido. Confira a quantidade implantada no lote ${curto(fi)}.` : `${dgNome(l)} corrigido.`); }
+}
+async function decidir(id, v) {
+  const l = porId(id), m = met(l);
+  if (v === 'nao') {
+    Dados.salvar([Object.assign({}, l, {ressinc: 'nao'})]); toast('Decisão salva: as vazias não vão para ressincronização.'); render(); return;
+  }
+  const fi = {
+    id: uid(), nome: nomeRessinc(l.nome), categoria: l.categoria, fazenda: l.fazenda, estacao: l.estacao, carimbo: l.carimbo, protocolo: l.protocolo,
+    rodada: rod(l) + 1, origemId: l.id, raizId: raiz(l).id, implantadas: m.vaz, d0: l.dg.data, dataIA: addDias(l.dg.data, S.cfg.diasIA),
+    inseminadas: null, dg: null, ressinc: null, dgFinal: null
+  };
+  Dados.salvar([Object.assign({}, l, {ressinc: 'sim', filhoId: fi.id}), fi]);
+  toast(`Lote ${fi.nome.split(' - ')[0]} criado com ${m.vaz} matrizes. Confira os dados da ressincronização.`);
+  go('loteForm', fi.id);
+}
+async function mudarDecisao(id) {
+  const l = porId(id), fi = filhoDe(l);
+  if (fi) {
+    const desc = cadeia(fi);
+    if (!await confirmar('Desfazer ressincronização?', `Para mudar a decisão, o lote ${fi.nome}${desc.length > 1 ? ' e os seguintes' : ''} será excluído (${desc.length} lote(s)).`, 'Excluir e desfazer', true)) return;
+    Dados.excluir(desc.map(x => x.id));
+  }
+  Dados.salvar([Object.assign({}, l, {ressinc: null, filhoId: null})]); render();
+}
+async function excluirLote(id) {
+  const l = porId(id), desc = cadeia(l);
+  if (!await confirmar('Excluir lote?', desc.length > 1 ? `Serão excluídos ${l.nome} e ${desc.length - 1} lote(s) de ressincronização ligados a ele.` : `O lote ${l.nome} será excluído.`, 'Excluir', true)) return;
+  const pai = l.origemId ? porId(l.origemId) : null;
+  Dados.excluir(desc.map(x => x.id));
+  if (pai) Dados.salvar([Object.assign({}, pai, {ressinc: null, filhoId: null})]);
+  toast('Lote excluído.'); S.pilha = []; go('lotes');
+}
+
+// ---------------- DIAGNÓSTICOS (aba) ----------------
+function vManejos() {
+  if (!S.lotes.length) return vVazio();
+  const t = hoje(), L = ordenarFamilias(S.lotes);
+  const dec = L.filter(l => status(l) === 'decisao'), ag = L.filter(l => status(l) === 'aguardando'), pro = L.filter(l => status(l) === 'protocolo');
+  const enc = raizes(S.lotes).filter(r => { const ch = cadeia(r), u = ch[ch.length - 1]; return u.ressinc === 'nao' && !ch.some(x => x.dgFinal); });
+  const linha = (l, extra, bt) => `<div class="item" data-go="lote" data-id="${h(l.id)}"><div class="nm">${h(l.nome)}</div><div class="meta">${extra}</div>${bt ? `<div class="acts" style="margin-top:8px">${bt}</div>` : ''}</div>`;
+  return `${bannerExemplo()}
+  ${dec.length ? `<div class="sec"><h2>Decisão de ressincronização (${dec.length})</h2></div><div class="list">${dec.map(l => pode('dg') ? perguntaRessinc(l).replace('<div class="ask">', `<div class="ask"><div style="font-size:14px;opacity:.85;margin-bottom:4px;overflow-wrap:anywhere">${h(l.nome)}</div>`) : linha(l, 'Aguardando decisão do veterinário')).join('')}</div>` : ''}
+  <div class="sec"><h2>Aguardando diagnóstico (${ag.length})</h2></div>
+  <div class="list">${ag.length ? ag.map(l => { const p = addDias(l.dataIA, S.cfg.diasDG); return linha(l, `${dgNome(l)} previsto ${fD(p)}${p < t ? ` · <b style="color:var(--bad)">atrasado ${difDias(t, p)} dias</b>` : p === t ? ' · <b>hoje</b>' : ` · em ${difDias(p, t)} dias`} · ${fN(l.inseminadas)} inseminadas`, pode('dg') ? `<button class="btn pri" data-go="dg" data-id="${h(l.id)}">Registrar ${dgNome(l)}</button>` : ''); }).join('') : '<p class="sub">Nenhum lote aguardando DG.</p>'}</div>
+  <div class="sec"><h2>Diagnóstico final</h2></div>
+  <div class="card"><p class="sub" style="margin:0">${enc.length ? `${enc.length} grupo(s) com IATF encerrada e sem DG final.` : 'Registre o DG final de fim de estação de um ou vários lotes de uma vez.'}</p>
+    ${pode('dg') ? '<div class="acts"><button class="btn pri" data-go="dgfinal">Lançar DG final</button></div>' : ''}</div>
+  <div class="sec"><h2>Em protocolo (${pro.length})</h2></div>
+  <div class="list">${pro.length ? pro.map(l => linha(l, `D0 ${fD(l.d0)} · IA prevista ${fD(l.dataIA)} · ${fN(l.implantadas)} implantadas`, pode('ia') ? `<button class="btn" data-act="regIA" data-id="${h(l.id)}">Registrar IA</button>` : '')).join('') : '<p class="sub">Nenhum lote em protocolo.</p>'}</div>`;
+}
+
+// ---------------- DG FINAL (um ou vários lotes) ----------------
+function vDGFinal() {
+  const sel = S.param, todos = S.mostrarTodosDGF;
+  let cand = raizes(S.lotes).filter(r => todos || r.id === sel || cadeia(r).some(x => x.dgFinal) || cadeia(r).slice(-1)[0].ressinc === 'nao');
+  if (todos) cand = ordenarFamilias(S.lotes);
+  cand = ordenarFamilias(cand);
+  const dt = (cand.map(l => l.dgFinal && l.dgFinal.data).find(Boolean)) || hoje();
+  return `<form data-form="dgfinal" novalidate><div class="card"><h2>Diagnóstico final</h2><p class="sub">Marque os lotes, informe diagnosticadas e prenhas. Normalmente feito no lote original, com todas as matrizes do grupo (IATF, ressincronização e repasse).</p><div style="height:10px"></div>
+    <label class="f"><span>Data do DG final</span><input type="date" name="data" value="${h(dt)}"></label>
+    <label class="check"><input type="checkbox" id="dgfTodos" ${todos ? 'checked' : ''}> Mostrar todos os lotes</label></div>
+    ${cand.length ? cand.map(l => { const fam = rod(l) === 1 ? familia(l) : null, on = !!l.dgFinal || l.id === sel;
+      return `<div class="dgf ${on ? 'on' : ''}" data-row="${h(l.id)}"><label class="check"><input type="checkbox" name="sel" value="${h(l.id)}" ${on ? 'checked' : ''}><b style="overflow-wrap:anywhere">${h(l.nome)}</b></label>
+      <div class="sub">${fam ? `${fN(fam.expostas)} expostas · ${fN(fam.prIATF)} prenhas na IATF (${fP(fam.acumulada)})` : `${rodNome(rod(l))} · ${fN(l.implantadas)} implantadas`}</div>
+      <div class="row3"><label><span class="sub">Diagnosticadas</span><input type="number" inputmode="numeric" name="d_${h(l.id)}" value="${h(l.dgFinal ? l.dgFinal.diagnosticadas : (fam ? fam.expostas : l.implantadas))}"></label>
+      <label><span class="sub">Prenhas</span><input type="number" inputmode="numeric" name="p_${h(l.id)}" value="${h(l.dgFinal ? l.dgFinal.prenhas : '')}"></label>
+      <div class="tx"><b data-tx="${h(l.id)}">—</b><span>Prenhez final</span></div></div></div>`; }).join('') : '<div class="card"><p class="sub">Nenhum grupo com IATF encerrada. Marque “Mostrar todos os lotes” para lançar mesmo assim.</p></div>'}
+    <p class="help">Taxa de prenhez final = (prenhas finais ÷ diagnosticadas finais) × 100</p>
+    <div class="err" id="fErr"></div>
+    <div class="acts"><button type="button" class="btn" data-act="voltar">Cancelar</button><button class="btn pri" type="submit">Salvar DG final</button></div></form>`;
+}
+posRender.dgfinal = () => {
+  const f = document.querySelector('form[data-form=dgfinal]');
+  const calc = () => f.querySelectorAll('.dgf').forEach(r => { const id = r.dataset.row, d = num(f['d_' + id].value), p = num(f['p_' + id].value);
+    r.querySelector('[data-tx]').textContent = d && p != null ? fP(pct(p, d)) : '—'; r.classList.toggle('on', r.querySelector('input[name=sel]').checked); });
+  f.addEventListener('input', e => { const r = e.target.closest('.dgf'); if (r && e.target.type === 'number') r.querySelector('input[name=sel]').checked = true; calc(); });
+  $('#dgfTodos').addEventListener('change', e => { S.mostrarTodosDGF = e.target.checked; render(); });
+  calc();
+};
+function salvarDGFinal(f) {
+  const ids = [...f.querySelectorAll('input[name=sel]:checked')].map(i => i.value), err = $('#fErr'), out = [];
+  if (!f.data.value) { err.textContent = 'Informe a data do DG final.'; return; }
+  if (!ids.length) { err.textContent = 'Marque pelo menos um lote.'; return; }
+  for (const id of ids) {
+    const d = num(f['d_' + id].value), p = num(f['p_' + id].value), l = porId(id);
+    if (!(d > 0) || p == null || p > d) { err.textContent = `Confira os números de ${l.nome}.`; return; }
+    out.push(Object.assign({}, l, {dgFinal: {data: f.data.value, diagnosticadas: d, prenhas: p}}));
+  }
+  Dados.salvar(out); toast(`DG final salvo em ${out.length} lote(s).`); voltar();
+}
+
+// ---------------- AGENDA / CALENDÁRIO ----------------
+function vAgenda() {
+  if (!S.lotes.length) return vVazio();
+  const t = hoje(); if (!S.cal) S.cal = {ano: toD(t).getFullYear(), mes: toD(t).getMonth(), dia: t};
+  const {ano, mes} = S.cal, ini = new Date(ano, mes, 1), g = juntar(eventos());
+  const porDia = new Map(); g.forEach(e => { if (!porDia.has(e.data)) porDia.set(e.data, []); porDia.get(e.data).push(e); });
+  const start = new Date(ini); start.setDate(1 - ini.getDay());
+  const cel = [];
+  for (let i = 0; i < 42; i++) { const d = new Date(start); d.setDate(start.getDate() + i); const s = fromD(d), es = porDia.get(s) || [];
+    cel.push(`<button data-act="dia" data-v="${s}" class="${d.getMonth() !== mes ? 'fora' : ''} ${s === t ? 'hoje' : ''} ${s === S.cal.dia ? 'sel' : ''}" aria-label="${fD(s)}, ${es.length} manejo(s)">${d.getDate()}<span class="dots">${es.slice(0, 4).map(e => `<i style="background:${e.atraso ? '#b3261e' : e.cor}"></i>`).join('')}</span></button>`); }
+  const doDia = porDia.get(S.cal.dia) || [];
+  const atras = g.filter(e => e.atraso), prox = g.filter(e => !e.feito && e.data >= t && e.data <= addDias(t, 30));
+  const item = e => `<button class="agi" data-go="lote" data-id="${h(e.lote.id)}"><span class="dt">${fDc(e.data)}<small>${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][toD(e.data).getDay()]}</small></span>
+    <span><span class="tp" style="color:${e.atraso ? 'var(--bad)' : 'inherit'}">${h(e.titulo)}${e.feito ? ' ✓' : ''}</span><span class="ln" style="display:block;overflow-wrap:anywhere">${h(e.itens.map(x => x.lote.nome).filter((v, i, a) => a.indexOf(v) === i).join(' · '))}</span></span></button>`;
+  return `<div class="card"><div class="calhd"><button class="btn" data-act="mes" data-v="-1" aria-label="Mês anterior">‹</button><h2>${(m => m.charAt(0).toUpperCase() + m.slice(1))(ini.toLocaleDateString('pt-BR', {month: 'long', year: 'numeric'}))}</h2><button class="btn" data-act="mes" data-v="1" aria-label="Próximo mês">›</button></div>
+    <div class="cal">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span class="dw">${x}</span>`).join('')}${cel.join('')}</div>
+    <div class="legend">${Object.entries(TIPOS).map(([, v]) => `<span><i style="background:${v.c}"></i>${v.t}</span>`).join('')}</div></div>
+  <div class="card"><h2>${fD(S.cal.dia)}</h2>${doDia.length ? doDia.map(item).join('') : '<p class="sub">Nenhum manejo neste dia.</p>'}</div>
+  ${atras.length ? `<div class="card"><h2 style="color:var(--bad)">Atrasados (${atras.length})</h2>${atras.map(item).join('')}</div>` : ''}
+  <div class="card"><h2>Próximos 30 dias</h2>${prox.length ? prox.map(item).join('') : '<p class="sub">Nada programado.</p>'}
+  <p class="help">Datas calculadas pelo D0: retirada D${S.cfg.diasRetirada}, IATF D${S.cfg.diasIA}, DG ${S.cfg.diasDG} dias após a IA. DG e D0 da ressincronização no mesmo dia aparecem como um manejo só.</p></div>`;
+}
+
+// ---------------- RELATÓRIOS ----------------
+const RELS = {lote: 'Resultado por lote', categoria: 'Resultado por categoria', estacao: 'Resultado da estação', ressinc: 'Resultado das ressincronizações', ranking: 'Ranking de lotes', fazenda: 'Comparação entre fazendas'};
+function relatorio(tipo, lotes) {
+  const P = v => v == null ? '' : +v.toFixed(1);
+  if (tipo === 'lote') {
+    const rs = raizes(lotes).filter(r => lotes.includes(r)).sort((a, b) => natural(a.fazenda + a.nome, b.fazenda + b.nome));
+    const maxR = Math.max(1, ...rs.map(r => cadeia(r).length));
+    const cols = ['Lote', 'Fazenda', 'Categoria', 'Implantadas', 'Inseminadas', 'T. serviço %', 'Prenhas DG1', 'Taxa DG1 %'];
+    for (let i = 2; i <= maxR; i++) cols.push(`Implant. R${i - 1}`, `Insem. R${i - 1}`, `Prenhas DG${i}`, `Taxa DG${i} %`);
+    cols.push('Prenhas acumuladas', 'Taxa acumulada %', 'Prenhas final', 'Taxa final %');
+    const linhas = rs.map(r => { const f = familia(r), m0 = f.ms[0];
+      const row = [r.nome, nomeFaz(r.fazenda), r.categoria, m0.impl, r.inseminadas || 0, P(m0.servico), r.dg ? m0.pr : '', P(m0.prenhez)];
+      for (let i = 1; i < maxR; i++) { const x = f.ch[i], m = f.ms[i]; row.push(x ? m.impl : '', x ? (x.inseminadas || 0) : '', x && x.dg ? m.pr : '', x ? P(m.prenhez) : ''); }
+      row.push(f.prIATF, P(f.acumulada), f.fd ? f.fp : '', P(f.final)); return row; });
+    const a = agreg(lotes), tot = ['TOTAL', '', '', a.expostas, a.insR1, P(pct(a.insR1, a.expostas)), a.prR1, P(agreg(lotes.filter(l => rod(l) === 1)).prenhez)];
+    for (let i = 2; i <= maxR; i++) { const g = agreg(lotes.filter(l => rod(l) === i)); tot.push(g.implTot, g.insTot, g.pr, P(g.prenhez)); }
+    tot.push(a.pr, P(a.acumulada), a.fd ? a.fp : '', P(a.final));
+    return {titulo: RELS.lote, cols, linhas, total: tot};
+  }
+  if (tipo === 'categoria' || tipo === 'fazenda' || tipo === 'estacao') {
+    const chave = tipo === 'categoria' ? l => l.categoria : tipo === 'fazenda' ? l => nomeFaz(l.fazenda) : l => 'Estação ' + (l.estacao || '—');
+    const cols = [tipo === 'categoria' ? 'Categoria' : tipo === 'fazenda' ? 'Fazenda' : 'Estação', 'Lotes', 'Expostas', 'Implant. total', 'Inseminações', 'T. serviço %', 'Diagnosticadas', 'Prenhas', 'T. concepção %', 'T. prenhez %', 'Prenhez DG1 %', 'Prenhez ressinc. %', 'T. acumulada %', 'Prenhas final', 'T. final %'];
+    const lin = g => { const a = agreg(g); return [a.n, a.expostas, a.implTot, a.insTot, P(a.servico), a.diag, a.pr, P(a.concepcao), P(a.prenhez), P(agreg(g.filter(l => rod(l) === 1)).prenhez), P(agreg(g.filter(l => rod(l) > 1)).prenhez), P(a.acumulada), a.fd ? a.fp : '', P(a.final)]; };
+    return {titulo: RELS[tipo], cols, linhas: agrupar(lotes, chave).map(([k, g]) => [k, ...lin(g)]), total: ['TOTAL', ...lin(lotes)]};
+  }
+  if (tipo === 'ressinc') {
+    const rs = ordenarFamilias(lotes.filter(l => rod(l) > 1));
+    const cols = ['Lote ressincronizado', 'Lote de origem', 'Rodada', 'Vazias na origem', 'Implantadas', 'Aproveitamento %', 'D0', 'IA', 'Inseminadas', 'T. serviço %', 'Diagnosticadas', 'Prenhas', 'T. concepção %', 'T. prenhez %'];
+    const linhas = rs.map(l => { const o = porId(l.origemId), mo = o ? met(o) : null, m = met(l);
+      return [l.nome, o ? o.nome : '', rodNome(rod(l)), mo && mo.vaz != null ? mo.vaz : '', m.impl, P(mo ? pct(m.impl, mo.vaz) : null), fD(l.d0), fD(l.dataIA), l.inseminadas || 0, P(m.servico), l.dg ? m.diag : '', l.dg ? m.pr : '', P(m.concepcao), P(m.prenhez)]; });
+    const a = agreg(rs);
+    return {titulo: RELS.ressinc, cols, linhas, total: ['TOTAL', '', '', '', a.implTot, '', '', '', a.insTot, P(a.servico), a.diag, a.pr, P(a.concepcao), P(a.prenhez)]};
+  }
+  if (tipo === 'ranking') {
+    return {titulo: RELS.ranking, cols: ['Posição', 'Lote', 'Rodada', 'Categoria', 'Fazenda', 'Inseminadas', 'Diagnosticadas', 'Prenhas', 'T. concepção %', 'T. prenhez %'],
+      linhas: ranking(lotes).map((x, i) => [i + 1 + 'º', x.l.nome, rodCurto(rod(x.l)), x.l.categoria, nomeFaz(x.l.fazenda), x.m.ins, x.m.diag, x.m.pr, P(x.m.concepcao), P(x.m.prenhez)])};
+  }
+}
+const descFiltro = f => [f.fazenda && 'Fazenda: ' + nomeFaz(f.fazenda), f.estacao && 'Estação: ' + f.estacao, f.categoria && 'Categoria: ' + f.categoria,
+  f.lote && porId(f.lote) && 'Lote: ' + porId(f.lote).nome, (f.de || f.ate) && `D0 de ${f.de ? fD(f.de) : '...'} a ${f.ate ? fD(f.ate) : '...'}`].filter(Boolean).join(' · ') || 'Todos os lotes';
+
+function vRelatorios() {
+  if (!pode('rel')) return '<div class="card"><h2>Relatórios</h2><p class="sub">Seu perfil (Operador) não tem acesso aos relatórios. Peça ao administrador.</p></div>';
+  if (!S.lotes.length) return vVazio();
+  const f = S.fRel, lotes = filtrar(f), r = relatorio(S.relTipo, lotes), a = agreg(lotes);
+  return `<div class="card"><h2>Filtros</h2><div style="height:8px"></div>
+    <div class="row2"><label class="f"><span>Fazenda</span><select data-fr="fazenda">${opts(fazendasUsadas().map(s => ({v: s, t: nomeFaz(s)})), f.fazenda, 'Todas')}</select></label>
+    <label class="f"><span>Estação de monta</span><select data-fr="estacao">${opts(estacoes(), f.estacao, 'Todas')}</select></label></div>
+    <div class="row2"><label class="f"><span>Categoria</span><select data-fr="categoria">${opts(CATS, f.categoria, 'Todas')}</select></label>
+    <label class="f"><span>Lote</span><select data-fr="lote">${opts(ordenarFamilias(raizes(S.lotes)).map(l => ({v: l.id, t: curto(l)})), f.lote, 'Todos')}</select></label></div>
+    <div class="row2"><label class="f"><span>Período (D0) de</span><input type="date" data-fr="de" value="${h(f.de)}"></label><label class="f"><span>até</span><input type="date" data-fr="ate" value="${h(f.ate)}"></label></div>
+    <button class="btn" data-act="limparFiltros">Limpar filtros</button></div>
+  <div class="card"><h2>Indicadores gerais</h2><p class="sub">${h(descFiltro(f))}</p>
+    <div class="res" style="margin-top:10px"><div><b>${fP(a.servico)}</b><span>Taxa de serviço<br>(inseminadas ÷ implantadas)</span></div><div><b>${fP(a.concepcao)}</b><span>Taxa de concepção<br>(prenhas ÷ inseminadas)</span></div>
+    <div><b>${fP(a.prenhez)}</b><span>Taxa de prenhez<br>(prenhas ÷ diagnosticadas)</span></div><div class="p"><b>${fP(a.acumulada)}</b><span>Taxa acumulada da estação<br>(prenhas ÷ expostas)</span></div></div></div>
+  <div class="chips">${Object.entries(RELS).map(([k, t]) => `<button data-act="relTipo" data-v="${k}" class="${S.relTipo === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <div class="card"><h2>${h(r.titulo)}</h2><p class="sub">${lotes.length} lote(s) · ${r.linhas.length} linha(s)</p><div class="scroll" style="margin-top:10px;max-height:60vh">
+    <table class="tb"><thead><tr>${r.cols.map(c => `<th>${h(c)}</th>`).join('')}</tr></thead><tbody>
+    ${r.linhas.map(l => `<tr>${l.map((c, i) => `<td class="${i < 3 && typeof c === 'string' ? 't' : ''}">${h(typeof c === 'number' && r.cols[i].includes('%') ? fP(c) : typeof c === 'number' ? fN(c) : c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${r.cols.length}">Sem dados para este filtro.</td></tr>`}
+    ${r.total && r.linhas.length ? `<tr class="tot">${r.total.map((c, i) => `<td>${h(typeof c === 'number' && r.cols[i].includes('%') ? fP(c) : typeof c === 'number' ? fN(c) : c)}</td>`).join('')}</tr>` : ''}
+    </tbody></table></div>
+    <div class="acts"><button class="btn pri" data-act="excel">Baixar Excel (todos os relatórios)</button><button class="btn" data-act="pdf" data-v="um">PDF deste relatório</button><button class="btn" data-act="pdf" data-v="todos">PDF completo</button></div>
+    <p class="help" id="expMsg"></p></div>`;
+}
+
+// ---------------- exportação ----------------
+const carregados = {};
+function carregar(src) {
+  if (carregados[src]) return carregados[src];
+  return carregados[src] = new Promise((ok, erro) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete carregados[src]; erro(new Error('Não foi possível carregar ' + src)); }; document.head.appendChild(s); });
+}
+async function salvarArquivo(nome, blob) {
+  if (NO_ARTEFATO && window.claude && typeof window.claude.use === 'function') {
+    const dl = await window.claude.use('downloads');
+    if (dl) { try { await dl.save({filename: nome, data: blob}); return true; } catch (e) { if (e && e.code === 'declined') return false; throw new Error(e && e.message || 'download indisponível'); } }
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 2000); return true;
+}
+const nomeArq = ext => `IATF_${(S.fRel.estacao || 'estacao').replace('/', '-')}_${hoje()}.${ext}`;
+async function exportarExcel() {
+  const msg = $('#expMsg'); msg.textContent = 'Gerando planilha…';
+  try {
+    await carregar('vendor/xlsx.core.min.js');
+    const lotes = filtrar(S.fRel), wb = XLSX.utils.book_new(), a = agreg(lotes);
+    const add = (nome, aoa) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = aoa[0].map((_, i) => ({wch: Math.min(42, Math.max(10, ...aoa.map(r => String(r[i] ?? '').length + 2)))})); XLSX.utils.book_append_sheet(wb, ws, nome); };
+    add('Resumo', [['Gestão Reprodutiva IATF — Resumo'], ['Filtros', descFiltro(S.fRel)], ['Gerado em', fD(hoje())], [],
+      ['Indicador', 'Valor', 'Fórmula'], ['Lotes', a.n, ''], ['Matrizes expostas (implantadas IATF inicial)', a.expostas, ''], ['Implantações totais (com ressinc.)', a.implTot, ''],
+      ['Inseminações', a.insTot, ''], ['Diagnosticadas', a.diag, ''], ['Prenhas', a.pr, ''],
+      ['Taxa de serviço %', r1(a.servico), 'Inseminadas ÷ Implantadas × 100'], ['Taxa de concepção %', r1(a.concepcao), 'Prenhas ÷ Inseminadas × 100'],
+      ['Taxa de prenhez %', r1(a.prenhez), 'Prenhas ÷ Diagnosticadas × 100'], ['Taxa acumulada da estação %', r1(a.acumulada), 'Prenhas totais ÷ Fêmeas expostas × 100'],
+      ['Prenhas no DG final', a.fd ? a.fp : '', ''], ['Taxa de prenhez final %', r1(a.final), 'Prenhas finais ÷ Diagnosticadas finais × 100']]);
+    const abas = {lote: 'Por lote', categoria: 'Por categoria', estacao: 'Estação', ressinc: 'Ressincronizações', ranking: 'Ranking', fazenda: 'Fazendas'};
+    for (const [k, nm] of Object.entries(abas)) { const r = relatorio(k, lotes); add(nm, [r.cols, ...r.linhas, ...(r.total && r.linhas.length ? [r.total] : [])]); }
+    const L = ordenarFamilias(lotes);
+    add('Lotes', [['id', 'nome_lote', 'fazenda', 'estacao', 'categoria', 'carimbo', 'protocolo', 'rodada', 'lote_origem', 'quantidade_implantada', 'data_d0', 'data_ia', 'quantidade_inseminada', 'status'],
+      ...L.map(l => [l.id, l.nome, l.fazenda, l.estacao, l.categoria, l.carimbo, l.protocolo, rod(l), l.origemId ? (porId(l.origemId) || {}).nome || '' : '', l.implantadas, fD(l.d0), fD(l.dataIA), l.inseminadas ?? '', ST[status(l)].t])]);
+    add('DG1', [['lote_id', 'lote', 'data_dg1', 'qtd_diagnosticada', 'qtd_prenha', 'qtd_vazia', 'taxa_prenhez_%'], ...L.filter(l => rod(l) === 1 && l.dg).map(l => { const m = met(l); return [l.id, l.nome, fD(l.dg.data), m.diag, m.pr, m.vaz, r1(m.prenhez)]; })]);
+    add('Ressincronizacao', [['id', 'lote_origem', 'lote_ressincronizado', 'data_d0', 'qtd_implantada', 'data_ia', 'qtd_inseminada'], ...L.filter(l => rod(l) > 1).map(l => [l.id, (porId(l.origemId) || {}).nome || '', l.nome, fD(l.d0), l.implantadas, fD(l.dataIA), l.inseminadas ?? ''])]);
+    add('DG2', [['lote_ressincronizado', 'rodada', 'data_dg', 'qtd_diagnosticada', 'qtd_prenha', 'qtd_vazia', 'taxa_prenhez_%'], ...L.filter(l => rod(l) > 1 && l.dg).map(l => { const m = met(l); return [l.nome, dgNome(l), fD(l.dg.data), m.diag, m.pr, m.vaz, r1(m.prenhez)]; })]);
+    add('DGFinal', [['lote_id', 'lote', 'data_dg_final', 'qtd_diagnosticada', 'qtd_prenha', 'taxa_prenhez_final_%'], ...L.filter(l => l.dgFinal).map(l => { const m = met(l); return [l.id, l.nome, fD(l.dgFinal.data), m.fd, m.fp, r1(m.final)]; })]);
+    const buf = XLSX.write(wb, {bookType: 'xlsx', type: 'array'});
+    const ok = await salvarArquivo(nomeArq('xlsx'), new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    msg.textContent = ok ? 'Planilha gerada.' : 'Download cancelado.';
+  } catch (e) { msg.textContent = 'Erro ao gerar o Excel: ' + e.message; }
+}
+async function exportarPDF(todos) {
+  const msg = $('#expMsg'); msg.textContent = 'Gerando PDF…';
+  try {
+    await carregar('vendor/jspdf.umd.min.js'); await carregar('vendor/jspdf.plugin.autotable.min.js');
+    const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4'});
+    const lotes = filtrar(S.fRel), a = agreg(lotes), W = doc.internal.pageSize.getWidth();
+    const cab = () => { doc.setFillColor(29, 75, 50); doc.rect(0, 0, W, 18, 'F'); doc.setTextColor(255); doc.setFontSize(14); doc.text('Gestão Reprodutiva IATF', 12, 11.5);
+      doc.setFontSize(9); doc.text('Gerado em ' + fD(hoje()), W - 12, 11.5, {align: 'right'}); doc.setTextColor(20); };
+    cab(); doc.setFontSize(10); doc.text(descFiltro(S.fRel), 12, 26);
+    doc.autoTable({startY: 30, head: [['Taxa de serviço', 'Taxa de concepção', 'Taxa de prenhez', 'Taxa acumulada', 'Expostas', 'Inseminações', 'Prenhas', 'DG final']],
+      body: [[fP(a.servico), fP(a.concepcao), fP(a.prenhez), fP(a.acumulada), fN(a.expostas), fN(a.insTot), fN(a.pr), fP(a.final)].map(x => x.replace('—', '-'))],
+      styles: {fontSize: 11, halign: 'center'}, headStyles: {fillColor: [47, 110, 72]}, margin: {left: 12, right: 12}});
+    const tipos = todos ? Object.keys(RELS) : [S.relTipo];
+    for (const t of tipos) {
+      const r = relatorio(t, lotes); let y = doc.lastAutoTable.finalY + 10;
+      if (y > 170) { doc.addPage(); cab(); y = 28; }
+      doc.setFontSize(12); doc.text(r.titulo, 12, y);
+      const fmt = (c, i) => (typeof c === 'number' && r.cols[i].includes('%') ? fP(c) : typeof c === 'number' ? fN(c) : String(c ?? '')).replace('—', '-');
+      doc.autoTable({startY: y + 3, head: [r.cols], body: [...r.linhas, ...(r.total && r.linhas.length ? [r.total] : [])].map(l => l.map(fmt)),
+        styles: {fontSize: r.cols.length > 14 ? 6.5 : 8, cellPadding: 1.5}, headStyles: {fillColor: [29, 75, 50], fontSize: r.cols.length > 14 ? 6.5 : 8},
+        columnStyles: {0: {cellWidth: r.cols.length > 12 ? 38 : 'auto'}}, margin: {left: 12, right: 12, top: 24}, didDrawPage: () => cab(),
+        didParseCell: d => { if (d.section === 'body' && r.total && d.row.index === r.linhas.length) d.cell.styles.fontStyle = 'bold'; }});
+    }
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(110); doc.text(`Página ${i} de ${n}`, W - 12, 205, {align: 'right'}); }
+    const ok = await salvarArquivo(nomeArq('pdf'), doc.output('blob'));
+    msg.textContent = ok ? 'PDF gerado.' : 'Download cancelado.';
+  } catch (e) { msg.textContent = 'Erro ao gerar o PDF: ' + e.message; }
+}
+
+// ---------------- CONFIGURAÇÕES ----------------
+function vConfig() {
+  const c = S.cfg, nuvemCfg = window.SUPABASE_CONFIG;
+  const conta = S.modo === 'nuvem' && S.user
+    ? `<p><b>${h(S.user.nome)}</b> · ${h(S.user.email || '')}<br><span class="tag">${h(S.user.perfil)}</span></p><div class="acts">${pode('usu') ? '<button class="btn" data-go="usuarios">Gerenciar usuários</button>' : ''}<button class="btn" data-act="sair">Sair</button></div>`
+    : `<p class="sub">Modo local: os dados ficam só neste aparelho. Para testar os perfis de acesso, escolha um perfil abaixo.</p>
+       <label class="f"><span>Perfil de teste</span><select id="perfilTeste">${opts(Object.keys(PERFIS), S.user.perfil)}</select><small>${h(PERFIS[S.user.perfil].d)}</small></label>`;
+  return `<div class="card"><h2>Conta e perfil</h2>${conta}</div>
+  ${pode('cfg') ? `<form class="card" data-form="cfg"><h2>Estação e protocolo padrão</h2><div style="height:10px"></div>
+    <div class="row2"><label class="f"><span>Estação de monta atual</span><input type="text" name="estacao" value="${h(c.estacao)}"></label>
+    <label class="f"><span>Retirada do implante (dia)</span><input type="number" name="diasRetirada" value="${h(c.diasRetirada)}"></label></div>
+    <div class="row2"><label class="f"><span>IATF (dias após D0)</span><input type="number" name="diasIA" value="${h(c.diasIA)}"></label>
+    <label class="f"><span>DG (dias após a IA)</span><input type="number" name="diasDG" value="${h(c.diasDG)}"></label></div>
+    <label class="f"><span>DG final previsto (dias após a última IA)</span><input type="number" name="diasDGFinal" value="${h(c.diasDGFinal)}"></label>
+    <label class="f"><span>Fazendas / retiros (um por linha: SIGLA = Nome)</span><textarea name="fazendas">${h(c.fazendas.map(f => f.sigla + ' = ' + f.nome).join('\n'))}</textarea></label>
+    <label class="f"><span>Protocolos (um por linha)</span><textarea name="protocolos">${h(c.protocolos.join('\n'))}</textarea></label>
+    <button class="btn pri" type="submit">Salvar configurações</button></form>` : ''}
+  <div class="card"><h2>Nuvem (Supabase)</h2>
+    ${S.modo === 'nuvem' ? `<p class="sub">Conectado ao Supabase (${h((nuvemCfg.url || '').replace('https://', '').split('.')[0])}). Tudo é salvo primeiro neste aparelho e enviado sozinho quando houver internet.</p>
+      <p class="sub">${S.sync.pend ? `<b>${S.sync.pend} alteração(ões) aguardando envio.</b>` : 'Nenhuma alteração pendente.'}</p>
+      <div class="acts"><button class="btn" data-act="sincronizar">Sincronizar agora</button>${pode('usu') && ls.get(K_DADOS, {lotes: []}).lotes.length ? '<button class="btn" data-act="migrar">Enviar dados do modo local para a nuvem</button>' : ''}</div>`
+    : NO_ARTEFATO ? `<p class="sub">Esta é a versão de teste, só com os dados deste aparelho. Login, perfis e sincronização entre a equipe funcionam no endereço publicado (GitHub Pages + Supabase).</p>`
+    : `<p class="sub">Modo local: o arquivo supabase-config.js está vazio, então os dados ficam só neste aparelho.</p>`}
+  </div>
+  <div class="card"><h2>Backup e dados</h2><p class="sub">${S.lotes.length} lote(s) cadastrados.</p>
+    <div class="acts"><button class="btn" data-act="backup">Baixar backup (.json)</button>
+    ${pode('cfg') ? `<label class="btn" style="cursor:pointer">Restaurar backup<input type="file" accept=".json,application/json" id="fImport" hidden></label>` : ''}
+    ${pode('cfg') && !S.lotes.length && S.modo === 'local' ? '<button class="btn" data-act="exemplo">Carregar dados de exemplo</button>' : ''}
+    ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
+  <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
+    <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.0.0</p>`;
+}
+posRender.config = () => {
+  const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
+  const fi = $('#fImport'); if (fi) fi.addEventListener('change', importar);
+  if (instalarEvt) $('#btInstWrap').hidden = false;
+};
+function salvarCfgForm(f) {
+  const n = k => num(f[k].value);
+  const cfg = Object.assign({}, S.cfg, {estacao: f.estacao.value.trim(), diasRetirada: n('diasRetirada') ?? 8, diasIA: n('diasIA') ?? 10, diasDG: n('diasDG') ?? 30, diasDGFinal: n('diasDGFinal') ?? 60,
+    fazendas: f.fazendas.value.split('\n').map(x => x.trim()).filter(Boolean).map(x => { const [s, ...r] = x.split('='); return {sigla: s.trim().toUpperCase(), nome: (r.join('=').trim() || s.trim())}; }),
+    protocolos: f.protocolos.value.split('\n').map(x => x.trim()).filter(Boolean)});
+  Dados.salvarCfg(cfg); toast('Configurações salvas.'); render();
+}
+async function backup() {
+  const ok = await salvarArquivo(`IATF_backup_${hoje()}.json`, new Blob([JSON.stringify({app: 'gestao-reprodutiva-iatf', versao: 1, exportadoEm: agora(), cfg: S.cfg, lotes: S.lotes}, null, 1)], {type: 'application/json'}));
+  if (ok) toast('Backup gerado.');
+}
+async function importar(e) {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (!Array.isArray(d.lotes)) throw new Error('arquivo não é um backup deste app');
+    if (!await confirmar('Restaurar backup?', `${d.lotes.length} lote(s) serão adicionados ou atualizados (mesmo id substitui).`, 'Restaurar')) return;
+    S.exemplo = false; Dados.salvar(d.lotes); if (d.cfg) Dados.salvarCfg(Object.assign({}, S.cfg, d.cfg)); toast('Backup restaurado.'); render();
+  } catch (err) { toast('Não foi possível ler o backup: ' + err.message); }
+}
+
+// ---------------- dados de exemplo (datas relativas a hoje) ----------------
+function exemplo() {
+  const T = hoje(), d = n => addDias(T, n);
+  const L = [];
+  const mk = (o) => { const l = Object.assign({id: uid(), rodada: 1, origemId: null, dg: null, ressinc: null, dgFinal: null, estacao: S.cfg.estacao, protocolo: 'P4 + BE 8 dias'}, o); L.push(l); return l; };
+  const ress = (pai, o) => { const f = mk(Object.assign({nome: nomeRessinc(pai.nome), categoria: pai.categoria, fazenda: pai.fazenda, carimbo: pai.carimbo, rodada: rod(pai) + 1, origemId: pai.id, protocolo: pai.protocolo}, o)); pai.ressinc = 'sim'; pai.filhoId = f.id; return f; };
+  const a1 = mk({nome: 'Lt01 - AF - Mult. Cr8 EM 26/27', categoria: 'Multíparas', fazenda: 'AF', carimbo: 'Cr8', implantadas: 120, d0: d(-66), dataIA: d(-56), inseminadas: 118, dg: {data: d(-26), diagnosticadas: 118, prenhas: 66}});
+  ress(a1, {implantadas: 50, d0: d(-26), dataIA: d(-16), inseminadas: 49});
+  const a2 = mk({nome: 'Lt02 - AF - Prim. Cr9 EM 26/27', categoria: 'Primíparas', fazenda: 'AF', carimbo: 'Cr9', implantadas: 85, d0: d(-59), dataIA: d(-49), inseminadas: 83, dg: {data: d(-19), diagnosticadas: 83, prenhas: 41}});
+  ress(a2, {implantadas: 40, d0: d(-19), dataIA: d(-9), inseminadas: 40});
+  mk({nome: 'Lt03 - AF - Mult. Cr10 EM 26/27', categoria: 'Multíparas', fazenda: 'AF', carimbo: 'Cr10', implantadas: 130, d0: d(-47), dataIA: d(-37), inseminadas: 127, dg: {data: d(-7), diagnosticadas: 127, prenhas: 71}});
+  const p1 = mk({nome: 'Lt01 - PO - Nov. Cr8 EM 26/27', categoria: 'Novilhas', fazenda: 'PO', carimbo: 'Cr8', protocolo: 'P4 + BE 9 dias', implantadas: 95, d0: d(-96), dataIA: d(-86), inseminadas: 90, dg: {data: d(-56), diagnosticadas: 90, prenhas: 46}});
+  const p1r = ress(p1, {implantadas: 42, d0: d(-56), dataIA: d(-46), inseminadas: 41, dg: {data: d(-16), diagnosticadas: 41, prenhas: 20}});
+  ress(p1r, {implantadas: 20, d0: d(-16), dataIA: d(-6), inseminadas: 20});
+  const p2 = mk({nome: 'Lt02 - PO - Solt. Cr9 EM 26/27', categoria: 'Solteiras', fazenda: 'PO', carimbo: 'Cr9', protocolo: 'J-Synch 6 dias', implantadas: 60, d0: d(-92), dataIA: d(-82), inseminadas: 58, dg: {data: d(-52), diagnosticadas: 58, prenhas: 30}, dgFinal: {data: d(-3), diagnosticadas: 60, prenhas: 49}});
+  const p2r = ress(p2, {implantadas: 27, d0: d(-52), dataIA: d(-42), inseminadas: 27, dg: {data: d(-12), diagnosticadas: 27, prenhas: 13}}); p2r.ressinc = 'nao';
+  mk({nome: 'Lt04 - AF - Mult. Cr10 EM 26/27', categoria: 'Multíparas', fazenda: 'AF', carimbo: 'Cr10', implantadas: 110, d0: d(-5), dataIA: d(5), inseminadas: null});
+  mk({nome: 'Lt05 - AF - Nov. Cr10 EM 26/27', categoria: 'Novilhas', fazenda: 'AF', carimbo: 'Cr10', implantadas: 70, d0: d(4), dataIA: d(14), inseminadas: null});
+  S.exemplo = true; Dados.salvar(L); toast('Dados de exemplo carregados.'); render();
+}
+
+// ---------------- LOGIN E USUÁRIOS ----------------
+function vLogin() {
+  return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt=""><h2 style="margin-top:10px">Gestão Reprodutiva IATF</h2><p class="sub">Entre com seu e-mail e senha</p></div>
+    <form data-form="login" novalidate><label class="f"><span>E-mail</span><input type="email" name="email" autocomplete="email" required></label>
+    <label class="f"><span>Senha</span><input type="password" name="senha" autocomplete="current-password" required minlength="6"></label>
+    <label class="f" id="wrapNome" hidden><span>Seu nome</span><input type="text" name="nome" autocomplete="name"></label>
+    <p class="err" id="lErr"></p>
+    <button class="btn pri block" type="submit" id="btLogin">Entrar</button>
+    <div class="acts"><button type="button" class="btn" data-act="modoCriar">Criar conta</button><button type="button" class="btn" data-act="esqueci">Esqueci a senha</button></div></form>
+    <p class="help">Novas contas entram como Operador e precisam ser liberadas pelo administrador. A primeira conta criada vira Administrador. O primeiro acesso precisa de internet; depois o app funciona offline.</p></div>`;
+}
+function vEspera() {
+  return `<div class="card" style="max-width:460px;margin:20px auto;text-align:center"><h2>Conta aguardando liberação</h2><p class="sub">Sua conta (${h(S.user && S.user.email)}) foi criada. Peça ao administrador para liberar o acesso e definir seu perfil.</p><div class="acts"><button class="btn" data-act="sair">Sair</button></div></div>`;
+}
+function vUsuarios() {
+  if (!pode('usu')) return '<div class="card">Somente o administrador gerencia usuários.</div>';
+  if (!S.usuarios.length && sb) carregarUsuarios().then(() => { if (S.view === 'usuarios' && S.usuarios.length) render(); });
+  return `<div class="card"><h2>Usuários</h2><p class="sub">Defina o perfil e libere o acesso de quem criou conta.</p></div>
+  <div class="list">${S.usuarios.sort((a, b) => natural(a.nome, b.nome)).map(u => `<div class="card" style="margin:0"><b>${h(u.nome || u.email)}</b><div class="sub">${h(u.email)}</div>
+    <div class="row2" style="margin-top:10px"><label class="f"><span>Perfil</span><select data-usu="${h(u.id)}" data-campo="perfil" ${u.id === S.user.uid ? 'disabled' : ''}>${opts(Object.keys(PERFIS), u.perfil)}</select></label>
+    <label class="f"><span>Acesso</span><select data-usu="${h(u.id)}" data-campo="ativo" ${u.id === S.user.uid ? 'disabled' : ''}>${opts([{v: 'true', t: 'Liberado'}, {v: 'false', t: 'Bloqueado'}], String(!!u.ativo))}</select></label></div></div>`).join('')}</div>
+  <div class="card" style="margin-top:14px"><h3>O que cada perfil pode fazer</h3>${Object.entries(PERFIS).map(([k, v]) => `<p style="margin:8px 0"><b>${k}:</b> <span class="sub">${v.d}</span></p>`).join('')}</div>`;
+}
+// ---------------- NUVEM (Supabase) ----------------
+// Local-first: tudo é gravado no aparelho na hora; uma fila envia ao Supabase quando há internet.
+const K_CACHE = 'giatf.nuvem.lotes.v1', K_FILA = 'giatf.nuvem.fila.v1', K_PERFIL = 'giatf.nuvem.perfil.v1', K_CFGN = 'giatf.nuvem.cfg.v1';
+let sb = null, canal = null, enviando = false, tPull = null;
+const nulo = v => v === '' || v === undefined ? null : v;
+const paraLinha = l => ({
+  id: l.id, nome: l.nome, fazenda: nulo(l.fazenda), categoria: l.categoria, estacao: nulo(l.estacao), carimbo: nulo(l.carimbo), protocolo: nulo(l.protocolo),
+  rodada: rod(l), origem_id: l.origemId || null, implantadas: l.implantadas, d0: nulo(l.d0), data_ia: nulo(l.dataIA), inseminadas: l.inseminadas ?? null,
+  dg_data: l.dg ? nulo(l.dg.data) : null, dg_diagnosticadas: l.dg ? l.dg.diagnosticadas : null, dg_prenhas: l.dg ? l.dg.prenhas : null, ressinc: l.ressinc || null,
+  dgf_data: l.dgFinal ? nulo(l.dgFinal.data) : null, dgf_diagnosticadas: l.dgFinal ? l.dgFinal.diagnosticadas : null, dgf_prenhas: l.dgFinal ? l.dgFinal.prenhas : null,
+  criado_em: l.criadoEm || null, atualizado_em: l.atualizadoEm || agora(), criado_por: l.criadoPor || null});
+const deLinha = r => ({
+  id: r.id, nome: r.nome, fazenda: r.fazenda || '', categoria: r.categoria, estacao: r.estacao || '', carimbo: r.carimbo || '', protocolo: r.protocolo || '',
+  rodada: r.rodada || 1, origemId: r.origem_id || null, implantadas: r.implantadas, d0: r.d0 || '', dataIA: r.data_ia || '', inseminadas: r.inseminadas,
+  dg: r.dg_prenhas != null ? {data: r.dg_data, diagnosticadas: r.dg_diagnosticadas, prenhas: r.dg_prenhas} : null, ressinc: r.ressinc || null,
+  dgFinal: r.dgf_prenhas != null ? {data: r.dgf_data, diagnosticadas: r.dgf_diagnosticadas, prenhas: r.dgf_prenhas} : null,
+  criadoEm: r.criado_em, atualizadoEm: r.atualizado_em, criadoPor: r.criado_por});
+const fila = () => ls.get(K_FILA, []);
+function enfileirar(itens) {
+  // várias edições do mesmo lote viram uma só (vale a última); excluir cancela envio pendente
+  const f = fila().filter(x => !itens.some(n => n.id === x.id && n.op !== 'cfg' && x.op !== 'cfg') && !(itens.some(n => n.op === 'cfg') && x.op === 'cfg'));
+  ls.set(K_FILA, f.concat(itens.map(x => Object.assign({seq: Date.now() + Math.random()}, x))));
+  estadoSync(); enviar();
+}
+const gravarCache = () => { ls.set(K_CACHE, S.lotes); };
+async function enviar() {
+  if (!sb || enviando || !navigator.onLine || !S.user || !S.user.ativo) { estadoSync(); return; }
+  const f = fila(); if (!f.length) { estadoSync(); return; }
+  enviando = true; estadoSync();
+  const feitos = new Set(); let erroRede = false, recusado = null;
+  try {
+    const ups = f.filter(x => x.op === 'up').sort((a, b) => (a.linha.rodada || 1) - (b.linha.rodada || 1));
+    if (ups.length) { const {error} = await sb.from('gr_lotes').upsert(ups.map(x => x.linha)); if (error) throw error; ups.forEach(x => feitos.add(x.seq)); }
+    const dels = f.filter(x => x.op === 'del');
+    if (dels.length) { const {error} = await sb.from('gr_lotes').delete().in('id', dels.map(x => x.id)); if (error) throw error; dels.forEach(x => feitos.add(x.seq)); }
+    const cfg = f.filter(x => x.op === 'cfg').pop();
+    if (cfg) { const {error} = await sb.from('gr_config').update({cfg: cfg.cfg, atualizado_em: agora()}).eq('id', 1); if (error) throw error; f.filter(x => x.op === 'cfg').forEach(x => feitos.add(x.seq)); }
+  } catch (e) {
+    if (e && (e.code || '').match(/^(42501|23|22|P0001|PGRST)/)) recusado = e; else erroRede = true;
+    console.warn('envio', e);
+  }
+  if (recusado) { // o servidor recusou (permissão ou dado inválido): descarta e recarrega a versão da nuvem
+    f.forEach(x => feitos.add(x.seq));
+    toast('A nuvem recusou a alteração: ' + (recusado.message || recusado.code) + '. Os dados foram recarregados.');
+  }
+  ls.set(K_FILA, fila().filter(x => !feitos.has(x.seq)));
+  enviando = false; estadoSync();
+  if (recusado) puxar();
+  if (erroRede) setTimeout(enviar, 30000);
+}
+async function puxar() {
+  if (!sb || !navigator.onLine || !S.user || !S.user.ativo) return;
+  const {data, error} = await sb.from('gr_lotes').select('*').order('nome');
+  if (error) { console.warn('puxar', error); return; }
+  const pend = fila(), ups = new Map(pend.filter(x => x.op === 'up').map(x => [x.id, x])), dels = new Set(pend.filter(x => x.op === 'del').map(x => x.id));
+  const serv = data.map(deLinha).filter(l => !dels.has(l.id) && !ups.has(l.id));
+  const locais = S.lotes.filter(l => ups.has(l.id));
+  S.lotes = serv.concat(locais); gravarCache();
+  const c = await sb.from('gr_config').select('cfg').eq('id', 1).maybeSingle();
+  if (c.data && c.data.cfg && !pend.some(x => x.op === 'cfg')) { S.cfg = Object.assign(JSON.parse(JSON.stringify(CFG0)), c.data.cfg); ls.set(K_CFGN, S.cfg); }
+  if (pode('usu')) await carregarUsuarios();
+  redesenhar();
+}
+async function carregarUsuarios() {
+  const {data} = await sb.from('gr_usuarios').select('*'); if (data) S.usuarios = data;
+}
+function redesenhar() {
+  const ativo = document.activeElement;
+  if (!$('#ov').hidden || (ativo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ativo.tagName))) return;
+  if (['lote', 'loteForm', 'dg', 'dgfinal'].includes(S.view) && S.param && !porId(S.param)) { S.pilha = []; S.view = 'lotes'; }
+  if (['loteForm', 'dg', 'dgfinal'].includes(S.view)) return; // não apaga formulário aberto
+  render();
+}
+const puxarLogo = () => { clearTimeout(tPull); tPull = setTimeout(puxar, 500); };
+function estadoSync() {
+  if (S.modo !== 'nuvem') return;
+  S.sync.pend = fila().length;
+  S.sync.estado = !navigator.onLine ? 'offline' : S.sync.pend ? 'pendente' : 'online'; atualizarTopo();
+}
+async function iniciarNuvem(cfg) {
+  S.modo = 'nuvem'; S.exemplo = false; S.sync = {estado: 'conectando', pend: 0}; atualizarTopo();
+  await carregar('vendor/supabase.js');
+  sb = window.supabase.createClient(cfg.url, cfg.chave, {auth: {persistSession: true, autoRefreshToken: true, storageKey: 'giatf-auth', detectSessionInUrl: true}});
+  window.addEventListener('online', () => { estadoSync(); enviar(); puxar(); });
+  window.addEventListener('offline', estadoSync);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { enviar(); puxarLogo(); } });
+  sb.auth.onAuthStateChange((ev, sessao) => {
+    if (ev === 'PASSWORD_RECOVERY') return novaSenha();
+    if (ev === 'SIGNED_OUT') { S.user = null; S.lotes = []; S.view = 'login'; render(); return; }
+    if (ev === 'SIGNED_IN' && sessao && (!S.user || S.user.uid !== sessao.user.id)) setTimeout(() => entrarComSessao(sessao), 0);
+  });
+  const {data: {session}} = await sb.auth.getSession();
+  if (!session) { S.view = 'login'; render(); return; }
+  await entrarComSessao(session);
+}
+async function entrarComSessao(sessao) {
+  const u = sessao.user, salvo = ls.get(K_PERFIL, null);
+  S.lotes = ls.get(K_CACHE, []); S.cfg = Object.assign(JSON.parse(JSON.stringify(CFG0)), ls.get(K_CFGN, {}));
+  if (salvo && salvo.id === u.id) S.user = {uid: u.id, email: u.email, nome: salvo.nome, perfil: salvo.perfil, ativo: salvo.ativo};
+  if (navigator.onLine) {
+    const {data, error} = await sb.rpc('gr_registrar', {p_nome: (u.user_metadata && u.user_metadata.nome) || ''});
+    if (!error && data) { S.user = {uid: u.id, email: u.email, nome: data.nome, perfil: data.perfil, ativo: data.ativo}; ls.set(K_PERFIL, data); }
+    else if (error && !S.user) { S.view = 'login'; render(); toast('Não foi possível confirmar o acesso: ' + error.message); return; }
+  }
+  if (!S.user) { S.view = 'login'; render(); toast('Sem internet: o primeiro acesso precisa de conexão.'); return; }
+  if (!S.user.ativo) { S.view = 'espera'; render(); return; }
+  if (['login', 'espera'].includes(S.view)) S.view = 'inicio';
+  render(); estadoSync();
+  if (!canal) canal = sb.channel('gr-mudancas')
+    .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_lotes'}, puxarLogo)
+    .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_config'}, puxarLogo)
+    .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_usuarios'}, async p => {
+      if (p.new && p.new.id === S.user.uid) { ls.set(K_PERFIL, p.new); const mudou = p.new.ativo !== S.user.ativo || p.new.perfil !== S.user.perfil;
+        Object.assign(S.user, {perfil: p.new.perfil, ativo: p.new.ativo}); if (mudou) { S.view = S.user.ativo ? 'inicio' : 'espera'; render(); } }
+      if (pode('usu')) { await carregarUsuarios(); if (S.view === 'usuarios') render(); } })
+    .subscribe();
+  enviar(); puxar();
+}
+async function novaSenha() {
+  const r = await modal(`<form data-form="senha"><h2>Nova senha</h2><label class="f"><span>Digite a nova senha</span><input type="password" name="senha" minlength="6" autocomplete="new-password"></label><p class="err" id="mErr"></p><div class="acts"><button type="button" class="btn" data-modal="0">Cancelar</button><button class="btn pri" type="submit">Salvar senha</button></div></form>`);
+  if (!r) return;
+  const {error} = await sb.auth.updateUser({password: r.senha}); toast(error ? 'Erro: ' + error.message : 'Senha alterada.');
+}
+async function login(f, criar) {
+  const err = $('#lErr'); err.textContent = ''; const email = f.email.value.trim(), senha = f.senha.value;
+  if (!email || senha.length < 6) { err.textContent = 'Informe e-mail e senha (mínimo 6 caracteres).'; return; }
+  if (!navigator.onLine) { err.textContent = 'Sem internet. O login precisa de conexão; depois o app funciona offline.'; return; }
+  const M = {'Invalid login credentials': 'E-mail ou senha incorretos.', 'Email not confirmed': 'Confirme o e-mail antes de entrar (veja sua caixa de entrada).', 'User already registered': 'Este e-mail já tem conta. Use Entrar.'};
+  $('#btLogin').disabled = true;
+  try {
+    if (!criar) {
+      const {data, error} = await sb.auth.signInWithPassword({email, password: senha});
+      if (error) throw error; await entrarComSessao(data.session); return;
+    }
+    const nome = f.nome.value.trim();
+    const {data, error} = await sb.auth.signUp({email, password: senha, options: {data: {nome}, emailRedirectTo: location.origin + location.pathname}});
+    if (error) throw error;
+    if (data.session) await entrarComSessao(data.session);
+    else err.innerHTML = '<span style="color:var(--ok)">Conta criada. Enviamos um e-mail de confirmação: clique no link e depois entre com sua senha.</span>';
+  } catch (e) { err.textContent = M[e.message] || e.message; }
+  finally { const b = $('#btLogin'); if (b) b.disabled = false; }
+}
+
+// ---------------- eventos ----------------
+document.addEventListener('click', async e => {
+  const m = e.target.closest('[data-modal]');
+  if (m) { e.preventDefault(); fecharModal(m.dataset.modal === '1'); return; }
+  const t = e.target.closest('[data-go],[data-act]'); if (!t) return;
+  if (t.tagName === 'A') e.preventDefault();
+  if (t.dataset.go) {
+    if (t.dataset.st) S.filtroSt = t.dataset.st;
+    if (t.dataset.go === 'config' && S.view === 'config') return;
+    return go(t.dataset.go, t.dataset.id || null);
+  }
+  const id = t.dataset.id, v = t.dataset.v;
+  switch (t.dataset.act) {
+    case 'voltar': return voltar();
+    case 'novoLote': return go('loteForm', null);
+    case 'filtroSt': S.filtroSt = v; return render();
+    case 'regIA': return regIA(id);
+    case 'ressinc': return decidir(id, v);
+    case 'mudarDecisao': return mudarDecisao(id);
+    case 'excluirLote': return excluirLote(id);
+    case 'dia': S.cal.dia = v; { const d = toD(v); S.cal.ano = d.getFullYear(); S.cal.mes = d.getMonth(); } return render();
+    case 'mes': { const d = new Date(S.cal.ano, S.cal.mes + +v, 1); S.cal.ano = d.getFullYear(); S.cal.mes = d.getMonth(); return render(); }
+    case 'relTipo': S.relTipo = v; return render();
+    case 'limparFiltros': S.fRel = {estacao: '', fazenda: '', categoria: '', lote: '', de: '', ate: ''}; return render();
+    case 'excel': return exportarExcel();
+    case 'pdf': return exportarPDF(v === 'todos');
+    case 'exemplo': return exemplo();
+    case 'apagarExemplo': if (await confirmar('Apagar dados de exemplo?', 'Todos os lotes de exemplo serão removidos.', 'Apagar', true)) { S.exemplo = false; Dados.excluir(S.lotes.map(l => l.id)); render(); } return;
+    case 'apagarTudo': if (await confirmar('Apagar todos os dados?', 'Esta ação não pode ser desfeita. Baixe um backup antes, se precisar.', 'Apagar tudo', true)) { S.exemplo = false; Dados.excluir(S.lotes.map(l => l.id)); toast('Dados apagados.'); render(); } return;
+    case 'backup': return backup();
+    case 'instalar': if (instalarEvt) { instalarEvt.prompt(); instalarEvt = null; } return;
+    case 'sair': { const n = fila().length;
+      if (n && !await confirmar('Sair com alterações não enviadas?', `${n} alteração(ões) ainda não chegaram à nuvem e serão perdidas.`, 'Sair mesmo assim', true)) return;
+      ls.del(K_CACHE); ls.del(K_FILA); ls.del(K_PERFIL); if (sb) await sb.auth.signOut(); return; }
+    case 'sincronizar': await enviar(); await puxar(); toast(fila().length ? 'Ainda há alterações aguardando internet.' : 'Dados sincronizados.'); return;
+    case 'modoCriar': { const w = $('#wrapNome'); w.hidden = !w.hidden; $('#btLogin').textContent = w.hidden ? 'Entrar' : 'Criar conta'; t.textContent = w.hidden ? 'Criar conta' : 'Já tenho conta'; return; }
+    case 'esqueci': { const em = document.querySelector('form[data-form=login]').email.value.trim(); if (!em) { $('#lErr').textContent = 'Digite seu e-mail acima.'; return; }
+      const {error} = await sb.auth.resetPasswordForEmail(em, {redirectTo: location.origin + location.pathname}); if (error) $('#lErr').textContent = error.message; else toast('Enviamos um e-mail para redefinir a senha.'); return; }
+    case 'migrar': { const d = ls.get(K_DADOS, {lotes: []}); if (await confirmar('Enviar dados locais?', `${d.lotes.length} lote(s) deste aparelho serão enviados para a nuvem.`, 'Enviar')) { Dados.salvar(d.lotes); toast('Dados enviados.'); } return; }
+  }
+});
+document.addEventListener('submit', e => {
+  const f = e.target; e.preventDefault();
+  const k = f.dataset.form;
+  if (k === 'lote') salvarLoteForm(f);
+  else if (k === 'dg') salvarDG(f);
+  else if (k === 'dgfinal') salvarDGFinal(f);
+  else if (k === 'cfg') salvarCfgForm(f);
+  else if (k === 'login') login(f, !$('#wrapNome').hidden);
+  else if (k === 'senha') { if ((f.senha.value || '').length < 6) { $('#mErr').textContent = 'Mínimo 6 caracteres.'; return; } fecharModal({senha: f.senha.value}); }
+  else if (k === 'ia') { const d = f.data.value, q = num(f.qtd.value), max = +f.qtd.max, er = $('#mErr');
+    if (!d || q == null || q < 0) { er.textContent = 'Informe data e quantidade.'; return; } if (q > max) { er.textContent = 'Inseminadas não pode passar de ' + max + '.'; return; }
+    fecharModal({data: d, qtd: q}); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'fIniEst') { S.fIni.estacao = t.value; render(); }
+  if (t.id === 'fIniFaz') { S.fIni.fazenda = t.value; render(); }
+  if (t.dataset.fr) { S.fRel[t.dataset.fr] = t.value; render(); }
+  if (t.dataset.usu) {
+    const val = t.dataset.campo === 'ativo' ? t.value === 'true' : t.value;
+    sb.from('gr_usuarios').update({[t.dataset.campo]: val}).eq('id', t.dataset.usu).select().then(({data, error}) => {
+      if (error || !data || !data.length) toast('Não foi possível atualizar: ' + (error ? error.message : 'sem permissão')); else { toast('Usuário atualizado.'); carregarUsuarios(); } });
+  }
+});
+document.addEventListener('input', e => { if (e.target.id === 'busca') { S.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) {} } });
+$('#btVoltar').addEventListener('click', voltar);
+
+let instalarEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalarEvt = e; });
+
+// ---------------- início ----------------
+(async function iniciar() {
+  carregarLocal();
+  if (!NO_ARTEFATO && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW:', err));
+  const cfg = window.SUPABASE_CONFIG;
+  if (cfg && cfg.url && cfg.chave && !NO_ARTEFATO) {
+    try { S.view = 'login'; await iniciarNuvem(cfg); return; }
+    catch (e) { S.modo = 'local'; carregarLocal(); toast('Falha ao conectar à nuvem: ' + e.message); }
+  }
+  S.sync = {estado: 'local', pend: 0};
+  render();
+})();
+window.__IATF = {S, met, agreg, familia, nomeRessinc, analisarNome, relatorio, eventos, juntar};
+}
+
+</script>
+</body>
+</html>
