@@ -477,7 +477,7 @@ function vLote() {
   return `<div class="card"><h2 style="overflow-wrap:anywhere">${h(l.nome)}</h2>
     <div class="tags">${tagSt(l)}<span class="tag">${h(l.categoria)}</span>${rod(l) > 1 ? `<span class="tag s-res">${rodNome(rod(l))}</span>` : ''}</div>
     <div class="kv" style="margin-top:12px">
-      <div><span>Fazenda / retiro</span><b>${h(nomeFaz(l.fazenda))}</b></div><div><span>Estação de monta</span><b>${h(l.estacao || '—')}</b></div>
+      <div><span>Retiro</span><b>${h(nomeFaz(l.fazenda))}</b></div><div><span>Estação de monta</span><b>${h(l.estacao || '—')}</b></div>
       <div><span>Carimbo</span><b>${h(l.carimbo || '—')}</b></div><div><span>Protocolo</span><b>${h(l.protocolo || '—')}</b></div>
       <div><span>D0${rod(l) > 1 ? ' ressinc.' : ''}</span><b>${fD(l.d0)}</b></div><div><span>Data da IA</span><b>${fD(l.dataIA)}</b></div>
       ${orig ? `<div><span>Lote de origem</span><b><a href="#" data-go="lote" data-id="${h(orig.id)}">${h(curto(orig))}</a></b></div>` : ''}
@@ -503,17 +503,29 @@ function vLote() {
     ${pode('dg') && l.dg ? `<button class="btn" data-go="dg" data-id="${h(l.id)}">Corrigir ${dgNome(l)}</button>` : ''}
     ${pode('dg') && l.ressinc ? `<button class="btn" data-act="mudarDecisao" data-id="${h(l.id)}">Alterar decisão de ressinc.</button>` : ''}
     ${pode('dg') && rod(l) === 1 && l.dg && dgGeralLiberado() ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG geral</button>` : ''}
+    ${l.dg ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dg">Enviar resultado do ${dgNome(l)}</button>` : ''}
+    ${l.dgFinal ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dgf">Enviar resultado do DG geral</button>` : ''}
     ${pode('excluir') ? `<button class="btn danger" data-act="excluirLote" data-id="${h(l.id)}">Excluir lote</button>` : ''}
   </div>`;
 }
 function perguntaRessinc(l) {
   const m = met(l);
   return `<div class="ask"><h2>As matrizes vazias irão para ressincronização?</h2>
-    <p>${dgNome(l)}: ${fN(m.pr)} prenhas e <b>${fN(m.vaz)} vazias</b>. Se sim, o app cria o lote <b>${h(nomeRessinc(l.nome))}</b> com as ${fN(m.vaz)} vazias, herdando categoria, fazenda, estação e histórico.</p>
+    <p>${dgNome(l)}: ${fN(m.pr)} prenhas e <b>${fN(m.vaz)} vazias</b>. Se sim, o app cria o lote <b>${h(nomeRessinc(l.nome))}</b> com as ${fN(m.vaz)} vazias, herdando categoria, retiro, estação e histórico.</p>
     <div class="acts"><button class="btn" data-act="ressinc" data-v="sim" data-id="${h(l.id)}">Sim, ressincronizar</button><button class="btn nao" data-act="ressinc" data-v="nao" data-id="${h(l.id)}">Não</button></div></div>`;
 }
 
 // ---------------- formulário de lote (inclui dados da ressincronização) ----------------
+function selRetiro(val) {
+  const lista = S.cfg.fazendas.map(f => ({v: f.sigla, t: `${f.nome} (${f.sigla})`}));
+  if (val && !lista.some(x => x.v === val)) lista.push({v: val, t: val});
+  return opts(lista, val || '', 'Selecione o retiro');
+}
+function selProtocolo(val) {
+  const lista = [...S.cfg.protocolos];
+  if (val && !lista.includes(val)) lista.push(val);
+  return opts(lista, val || '', 'Selecione o protocolo');
+}
 function vLoteForm() {
   const l = S.param ? porId(S.param) : null, novo = !l, rs = l && rod(l) > 1;
   const v = l || {nome: '', categoria: '', fazenda: '', estacao: S.cfg.estacao, carimbo: '', protocolo: '', implantadas: '', d0: hoje(), dataIA: addDias(hoje(), S.cfg.diasIA), inseminadas: ''};
@@ -526,11 +538,12 @@ function vLoteForm() {
       <small>${rs ? 'Lote de ressincronização: o R vem logo após o número.' : 'Ao digitar no padrão Lt03 - AF - Mult. Cr10 EM 26/27, o app preenche fazenda, categoria, carimbo e estação.'}</small></label>
     ${rs ? '' : `
     <div class="f"><span>Categoria animal <em>*</em></span><div class="seg">${CATS.map(c => `<label><input type="radio" name="categoria" value="${h(c)}"${v.categoria === c ? ' checked' : ''}><span>${h(c)}</span></label>`).join('')}</div></div>
-    <div class="row2"><label class="f"><span>Fazenda / retiro</span><input type="text" name="fazenda" list="dlFaz" value="${h(v.fazenda)}" placeholder="AF"><datalist id="dlFaz">${S.cfg.fazendas.map(f => `<option value="${h(f.sigla)}">${h(f.nome)}</option>`).join('')}</datalist></label>
+    <div class="row2"><label class="f"><span>Retiro</span><select name="fazenda" id="fFaz">${selRetiro(v.fazenda)}</select></label>
       <label class="f"><span>Estação de monta</span><input type="text" name="estacao" value="${h(v.estacao)}" placeholder="26/27"></label></div>
     <div class="row2"><label class="f"><span>Carimbo</span><input type="text" name="carimbo" value="${h(v.carimbo)}" placeholder="Cr10"></label>
-      <label class="f"><span>Protocolo</span><input type="text" name="protocolo" list="dlProt" value="${h(v.protocolo)}" placeholder="P4 + BE 8 dias"><datalist id="dlProt">${S.cfg.protocolos.map(p => `<option value="${h(p)}">`).join('')}</datalist></label></div>`}
-    ${rs ? `<label class="f"><span>Protocolo da ressincronização</span><input type="text" name="protocolo" list="dlProt2" value="${h(v.protocolo)}"><datalist id="dlProt2">${S.cfg.protocolos.map(p => `<option value="${h(p)}">`).join('')}</datalist></label>` : ''}
+      <label class="f"><span>Protocolo</span><select name="protocolo">${selProtocolo(v.protocolo)}</select></label></div>
+    ${pode('cfg') ? '<p class="help" style="margin:-6px 0 14px">Para incluir ou renomear retiros e protocolos, use Configurações.</p>' : ''}`}
+    ${rs ? `<label class="f"><span>Protocolo da ressincronização</span><select name="protocolo">${selProtocolo(v.protocolo)}</select></label>` : ''}
     <div class="row2"><label class="f"><span>${rs ? 'D0 ressinc.' : 'Data D0'} <em>*</em></span>${campoData('d0', v.d0, 'id="fD0"')}</label>
       <label class="f"><span>Qtd. implantada <em>*</em></span><input type="number" name="implantadas" inputmode="numeric" min="1" value="${h(v.implantadas)}">${rs && orig && orig.dg ? `<small>Vazias no ${dgNome(orig)}: ${fN(met(orig).vaz)}</small>` : ''}</label></div>
     <div class="row2"><label class="f"><span>${rs ? 'Data IA ressinc.' : 'Data da IA'}</span>${campoData('dataIA', v.dataIA, 'id="fIA"')}<small>Padrão: D0 + ${S.cfg.diasIA} dias</small></label>
@@ -546,7 +559,7 @@ posRender.loteForm = () => {
   d0.addEventListener('input', () => { if (!iaManual && d0.value) setData(ia, addDias(d0.value, S.cfg.diasIA)); });
   if (!S.param) n.addEventListener('input', () => {
     const r = analisarNome(n.value), f = n.form;
-    if (r.fazenda) f.fazenda.value = r.fazenda; if (r.carimbo) f.carimbo.value = r.carimbo; if (r.estacao) f.estacao.value = r.estacao;
+    if (r.fazenda) { if (![...f.fazenda.options].some(o => o.value === r.fazenda)) f.fazenda.add(new Option(r.fazenda, r.fazenda)); f.fazenda.value = r.fazenda; } if (r.carimbo) f.carimbo.value = r.carimbo; if (r.estacao) f.estacao.value = r.estacao;
     if (r.categoria) { const x = f.querySelector(`input[name=categoria][value="${r.categoria}"]`); if (x) x.checked = true; }
   });
 };
@@ -615,7 +628,7 @@ async function salvarDG(f) {
   if (e.length) { err.innerHTML = e.join('<br>'); return; }
   if (d > (l.implantadas || 0)) { if (!await confirmar('Conferir números', `Diagnosticadas (${d}) é maior que implantadas (${l.implantadas}). Salvar mesmo assim?`, 'Salvar')) return; }
   const novo = Object.assign({}, l, {dg: {data: f.data.value, diagnosticadas: d, prenhas: p}});
-  Dados.salvar([novo]); irPara('lote', l.id);
+  Dados.salvar([novo]); irPara('lote', l.id); setTimeout(() => compartilhar([l.id], 'dg'), 250);
   if (!l.ressinc) toast(`${dgNome(l)} salvo: ${fP(pct(p, d))} de prenhez.`);
   else { const fi = filhoDe(l); toast(fi && fi.implantadas !== d - p ? `${dgNome(l)} corrigido. Confira a quantidade implantada no lote ${curto(fi)}.` : `${dgNome(l)} corrigido.`); }
 }
@@ -710,7 +723,7 @@ function salvarDGFinal(f) {
     if (!(d > 0) || p == null || p > d) { err.textContent = `Confira os números de ${l.nome}.`; return; }
     out.push(Object.assign({}, l, {dgFinal: {data: f.data.value, diagnosticadas: d, prenhas: p}}));
   }
-  Dados.salvar(out); toast(`DG final salvo em ${out.length} lote(s).`); voltar();
+  Dados.salvar(out); toast(`DG geral salvo em ${out.length} lote(s).`); voltar(); setTimeout(() => compartilhar(out.map(l => l.id), 'dgf'), 250);
 }
 
 // ---------------- AGENDA / CALENDÁRIO ----------------
@@ -872,6 +885,81 @@ async function exportarPDF(todos) {
   } catch (e) { msg.textContent = 'Erro ao gerar o PDF: ' + e.message; }
 }
 
+// ---------------- ENVIO DO RESULTADO (WhatsApp / PDF) ----------------
+const nomeDG = (l, tipo) => tipo === 'dgf' ? 'DG geral' : dgNome(l);
+function linhasIndicadores(l, tipo) {
+  const m = met(l), fam = familia(raiz(l));
+  if (tipo === 'dgf') {
+    const r = [['Diagnosticadas', fN(m.fd)], ['Prenhas', fN(m.fp)], ['Vazias', fN(m.fd - m.fp)], ['Taxa de prenhez final', fP(m.final)], ['% de vazias', fP(pct(m.fd - m.fp, m.fd))]];
+    if (rod(l) === 1) r.push(['Prenhas na IATF (todas as rodadas)', `${fN(fam.prIATF)} de ${fN(fam.expostas)} = ${fP(fam.acumulada)}`]);
+    return r;
+  }
+  const r = [['Implantadas', fN(m.impl)], ['Inseminadas', fN(m.ins)], ['Taxa de serviço', fP(m.servico)], ['Taxa de concepção', fP(m.concepcao)],
+    ['Diagnosticadas', fN(m.diag)], ['Prenhas', fN(m.pr)], ['Vazias', fN(m.vaz)], [`Taxa de prenhez ${dgNome(l)}`, fP(m.prenhez)], ['% de vazias', fP(m.pVaz)]];
+  if (fam.ch.length > 1) r.push(['Prenhez acumulada do grupo', `${fN(fam.prIATF)} de ${fN(fam.expostas)} = ${fP(fam.acumulada)}`]);
+  return r;
+}
+function textoResultado(ids, tipo) {
+  const blocos = ids.map(porId).filter(Boolean).map(l => {
+    const dt = tipo === 'dgf' ? l.dgFinal.data : l.dg.data;
+    return [`*${nomeDG(l, tipo)} · ${l.nome}*`, `Retiro: ${nomeFaz(l.fazenda)} · ${l.categoria}${l.estacao ? ' · EM ' + l.estacao : ''}`, `Data do ${nomeDG(l, tipo)}: ${fD(dt)}`, '',
+      ...linhasIndicadores(l, tipo).map(([k, v]) => `${k}: *${v}*`)].join('\n');
+  });
+  return ['*Gestão Reprodutiva IATF*', '', blocos.join('\n\n────────\n\n'), '', `Enviado por ${S.user ? S.user.nome : ''} em ${fD(hoje())}`].join('\n');
+}
+function compartilhar(ids, tipo) {
+  const ls_ = ids.map(porId).filter(l => l && (tipo === 'dgf' ? l.dgFinal : l.dg)); if (!ls_.length) return;
+  carregar('vendor/jspdf.umd.min.js').then(() => carregar('vendor/jspdf.plugin.autotable.min.js')).catch(() => {});
+  const wa = 'https://wa.me/?text=' + encodeURIComponent(textoResultado(ls_.map(l => l.id), tipo));
+  modal(`<h2>Enviar resultado</h2><p class="sub" style="overflow-wrap:anywhere">${ls_.length === 1 ? `${nomeDG(ls_[0], tipo)} · ${h(ls_[0].nome)}` : `${nomeDG(ls_[0], tipo)} · ${ls_.length} lotes`}</p>
+    <div style="display:grid;gap:10px;margin-top:14px"><a class="btn ok block" href="${h(wa)}" target="_blank" rel="noopener">Mensagem no WhatsApp</a>
+    <button class="btn pri block" data-act="pdfLotes" data-ids="${h(ls_.map(l => l.id).join(','))}" data-tipo="${tipo}">PDF com os indicadores</button>
+    <button class="btn block" data-modal="0">Agora não</button></div><p class="help" id="pdfMsg">No celular, o PDF abre a tela de compartilhar (escolha o WhatsApp). No computador, ele é baixado.</p>`);
+}
+async function pdfLotes(ids, tipo, bt) {
+  const msg = $('#pdfMsg'); if (msg) msg.textContent = 'Gerando PDF…';
+  try {
+    await carregar('vendor/jspdf.umd.min.js'); await carregar('vendor/jspdf.plugin.autotable.min.js');
+    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: 'mm', format: 'a4'}), W = doc.internal.pageSize.getWidth(), sem = x => String(x).replace(/—/g, '-');
+    ids.map(porId).filter(Boolean).forEach((l, i) => {
+      if (i) doc.addPage();
+      const m = met(l), fam = familia(raiz(l)), dt = tipo === 'dgf' ? l.dgFinal.data : l.dg.data;
+      doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 22, 'F'); doc.setTextColor(255); doc.setFontSize(15); doc.text('Gestão Reprodutiva IATF', 14, 10);
+      doc.setFontSize(10); doc.text(`Resultado do ${nomeDG(l, tipo)} · ${fD(dt)}`, 14, 17); doc.text('Gerado em ' + fD(hoje()), W - 14, 17, {align: 'right'});
+      doc.setTextColor(20); doc.setFontSize(15); const tl = doc.splitTextToSize(l.nome, W - 28); doc.text(tl, 14, 33);
+      let y = 33 + tl.length * 6.5; doc.setFontSize(10); doc.setTextColor(90);
+      doc.text(sem(`Retiro: ${nomeFaz(l.fazenda)}   Categoria: ${l.categoria}   Estação: ${l.estacao || '—'}   Protocolo: ${l.protocolo || '—'}`), 14, y);
+      doc.text(sem(`D0: ${fD(l.d0)}   IA: ${fD(l.dataIA)}   ${rodNome(rod(l))}`), 14, y + 5.5); y += 13;
+      const cards = linhasIndicadores(l, tipo).filter(([, v]) => !String(v).includes(' de '));
+      const cw = (W - 28 - 3 * 4) / 4, ch = 22;
+      cards.forEach(([k, v], j) => { const cx = 14 + (j % 4) * (cw + 4), cy = y + Math.floor(j / 4) * (ch + 4);
+        const destaque = /prenhez/i.test(k); doc.setFillColor(...(destaque ? [232, 245, 236] : [236, 238, 245])); doc.roundedRect(cx, cy, cw, ch, 2.5, 2.5, 'F');
+        doc.setTextColor(...(destaque ? [30, 120, 60] : [20, 23, 43])); doc.setFontSize(16); doc.text(sem(v), cx + 4, cy + 10);
+        doc.setTextColor(90); doc.setFontSize(8.5); doc.text(doc.splitTextToSize(k, cw - 6), cx + 4, cy + 16); });
+      y += Math.ceil(cards.length / 4) * (ch + 4) + 6;
+      doc.setTextColor(20); doc.setFontSize(12); doc.text('Histórico do grupo', 14, y);
+      const linhas = fam.ch.map((x, k) => { const mx = fam.ms[k]; return [rodNome(rod(x)), x.nome, fD(x.d0), fD(x.dataIA), fN(mx.impl), x.inseminadas > 0 ? fN(mx.ins) : '-', x.dg ? fN(mx.diag) : '-', x.dg ? fN(mx.pr) : '-', fP(mx.prenhez)].map(sem); });
+      doc.autoTable({startY: y + 3, head: [['Rodada', 'Lote', 'D0', 'IA', 'Implant.', 'Insem.', 'Diag.', 'Prenhas', 'Prenhez']], body: linhas, margin: {left: 14, right: 14},
+        styles: {fontSize: 8.5, cellPadding: 1.8}, headStyles: {fillColor: [0, 0, 60]}, columnStyles: {1: {cellWidth: 52}},
+        didParseCell: d => { if (d.section === 'body' && fam.ch[d.row.index] && fam.ch[d.row.index].id === l.id) d.cell.styles.fontStyle = 'bold'; }});
+      y = doc.lastAutoTable.finalY + 7; doc.setFontSize(10); doc.setTextColor(40);
+      doc.text(sem(`Prenhez acumulada na IATF: ${fN(fam.prIATF)} prenhas de ${fN(fam.expostas)} expostas = ${fP(fam.acumulada)}`), 14, y);
+      if (fam.fd) doc.text(sem(`DG geral: ${fN(fam.fp)} prenhas de ${fN(fam.fd)} diagnosticadas = ${fP(fam.final)}`), 14, y + 6);
+      doc.setFontSize(8); doc.setTextColor(120); doc.text('Taxa de serviço = inseminadas ÷ implantadas · Concepção = prenhas ÷ inseminadas · Prenhez = prenhas ÷ diagnosticadas', 14, 287);
+    });
+    const l0 = porId(ids[0]), nome = `${nomeDG(l0, tipo).replace(' ', '_')}_${(curto(l0) + (ids.length > 1 ? '_e_outros' : '')).replace(/[^\wÀ-ú-]+/g, '_')}_${hoje()}.pdf`;
+    const blob = doc.output('blob');
+    if (!NO_ARTEFATO && navigator.canShare) {
+      const file = new File([blob], nome, {type: 'application/pdf'});
+      if (navigator.canShare({files: [file]})) {
+        try { await navigator.share({files: [file], title: nome, text: `${nomeDG(l0, tipo)} · ${l0.nome}`}); if (msg) msg.textContent = 'PDF enviado.'; return; }
+        catch (e) { if (e && e.name === 'AbortError') { if (msg) msg.textContent = 'Envio cancelado.'; return; } }
+      }
+    }
+    const ok = await salvarArquivo(nome, blob); if (msg) msg.textContent = ok ? 'PDF gerado. Anexe-o no WhatsApp.' : 'Download cancelado.';
+  } catch (e) { if (msg) msg.textContent = 'Erro ao gerar o PDF: ' + e.message; }
+}
+
 // ---------------- CONFIGURAÇÕES ----------------
 function vConfig() {
   const c = S.cfg, nuvemCfg = window.SUPABASE_CONFIG;
@@ -908,7 +996,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.2.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.3.0</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
@@ -1140,6 +1228,8 @@ document.addEventListener('click', async e => {
     case 'novoLote': return go('loteForm', null);
     case 'filtroSt': S.filtroSt = v; return render();
     case 'regIA': return regIA(id);
+    case 'enviar': return compartilhar([id], v);
+    case 'pdfLotes': return pdfLotes(t.dataset.ids.split(','), t.dataset.tipo, t);
     case 'ressinc': return decidir(id, v);
     case 'mudarDecisao': return mudarDecisao(id);
     case 'excluirLote': return excluirLote(id);
