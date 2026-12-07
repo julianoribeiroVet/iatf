@@ -3,6 +3,7 @@
   "short_name": "IATF",
   "description": "Gestão de programas de IATF e ressincronização em bovinos de corte: lotes, diagnósticos, indicadores e relatórios.",
   "lang": "pt-BR",
+  "id": "/iatf/gestao-reprodutiva/",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
