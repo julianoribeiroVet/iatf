@@ -46,12 +46,15 @@ const NO_ARTEFATO = (() => { try { return window.self !== window.top; } catch (e
 
 // ---------------- regras do negócio ----------------
 const CATS = ['Novilhas', 'Primíparas', 'Multíparas', 'Solteiras', 'Outro'];
+const PERMS = [['lote', 'Cadastrar e editar lotes'], ['ia', 'Registrar IA'], ['dg', 'Lançar DG1/DG2 e decidir ressincronização'], ['dgf', 'Lançar DG geral'],
+  ['excluir', 'Excluir lotes'], ['rel', 'Ver relatórios e exportar (PDF/Excel)'], ['cfg', 'Alterar configurações (fazenda, prazos, retiros, protocolos)'], ['usu', 'Cadastrar usuários e definir senhas e permissões']];
 const PERFIS = {
-  'Administrador': {lote:1, ia:1, dg:1, excluir:1, rel:1, cfg:1, usu:1, d:'Tudo, inclusive usuários e configurações'},
-  'Veterinário':   {lote:1, ia:1, dg:1, excluir:1, rel:1, cfg:0, usu:0, d:'Lotes, IA, diagnósticos, ressincronização e relatórios'},
-  'Gerente':       {lote:1, ia:1, dg:0, excluir:0, rel:1, cfg:0, usu:0, d:'Cadastra lotes e IA, vê painel e relatórios; não lança DG'},
-  'Operador':      {lote:1, ia:1, dg:0, excluir:0, rel:0, cfg:0, usu:0, d:'Cadastra lotes e registra IA no campo'}
+  'Administrador':    {lote:1, ia:1, dg:1, dgf:1, excluir:1, rel:1, cfg:1, usu:1, d:'Tudo, inclusive usuários e configurações'},
+  'Veterinário':      {lote:1, ia:1, dg:1, dgf:1, excluir:1, rel:1, cfg:0, usu:0, d:'Lotes, IA, DG1/DG2, DG geral, ressincronização e relatórios'},
+  'Gerente':          {lote:1, ia:1, dg:0, dgf:0, excluir:0, rel:1, cfg:0, usu:0, d:'Cadastra lotes e IA, vê painel e relatórios'},
+  'Técnico de campo': {lote:1, ia:1, dg:0, dgf:0, excluir:0, rel:0, cfg:0, usu:0, d:'Cadastra lotes e registra IA no campo'}
 };
+const permPadrao = p => Object.fromEntries(PERMS.map(([k]) => [k, !!(PERFIS[p] || PERFIS['Técnico de campo'])[k]]));
 const CFG0 = {
   nomeFazenda: '', estacao: '26/27', diasRetirada: 8, diasIA: 10, diasDG: 30, diasDGFinal: 60, dataDGGeral: '', dgAntes: 2, dgDepois: 5,
   fazendas: [{sigla: 'AF', nome: 'Água Funda'}, {sigla: 'PO', nome: 'Pontal'}],
@@ -240,11 +243,13 @@ const Dados = {
     else ls.set(K_CFG, cfg);
   }
 };
-const pode = k => !!(S.user && PERFIS[S.user.perfil] && PERFIS[S.user.perfil][k]);
+const pode = k => { const u = S.user; if (!u) return false; if (u.perfil === 'Administrador') return true;
+  if (u.permissoes && Object.keys(u.permissoes).length) return !!u.permissoes[k]; return !!(PERFIS[u.perfil] || {})[k]; };
+const liberado = () => !!(S.user && S.user.ativo && !S.user.troca_senha);
 
 // ---------------- interface: base ----------------
-const TITULOS = {inicio: 'Painel da estação', lotes: 'Lotes', manejos: 'Diagnósticos', agenda: 'Agenda reprodutiva', relatorios: 'Relatórios',
-  config: 'Configurações', lote: 'Lote', loteForm: 'Lote', dg: 'Diagnóstico de gestação', dgfinal: 'Diagnóstico final', usuarios: 'Usuários', login: 'Entrar'};
+const TITULOS = {usuarios: 'Usuários e acessos', trocaSenha: 'Criar sua senha', espera: 'Acesso', inicio: 'Painel da estação', lotes: 'Lotes', manejos: 'Diagnósticos', agenda: 'Agenda reprodutiva', relatorios: 'Relatórios',
+  config: 'Configurações', lote: 'Lote', loteForm: 'Lote', dg: 'Diagnóstico de gestação', dgfinal: 'Diagnóstico final', login: 'Entrar'};
 const ABAS = ['inicio', 'lotes', 'manejos', 'agenda', 'relatorios'];
 
 function go(view, param = null, empilhar = true) {
@@ -288,7 +293,7 @@ function atualizarTopo() {
   $('#titulo').textContent = t;
   const nf = nomeFazenda(); $('#subtitulo').textContent = nf; $('#subtitulo').hidden = !nf;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === S.view));
-  $('#nav').hidden = S.view === 'login';
+  $('#nav').hidden = ['login', 'trocaSenha', 'espera'].includes(S.view);
   const p = $('#sync'), s = S.sync;
   p.className = 'pill ' + ({online: 'on', offline: 'off', pendente: 'pend'}[s.estado] || '');
   p.querySelector('span').textContent = {local: 'Modo local', online: 'Online', offline: 'Offline', pendente: 'Sincronizando ' + s.pend, conectando: 'Conectando…'}[s.estado] || s.estado;
@@ -298,7 +303,7 @@ function render() {
   charts.forEach(c => { try { c.destroy(); } catch (e) {} }); charts = [];
   atualizarTopo();
   const V = {inicio: vInicio, lotes: vLotes, lote: vLote, loteForm: vLoteForm, manejos: vManejos, dg: vDG, dgfinal: vDGFinal,
-    agenda: vAgenda, relatorios: vRelatorios, config: vConfig, usuarios: vUsuarios, login: vLogin, espera: vEspera}[S.view] || vInicio;
+    agenda: vAgenda, relatorios: vRelatorios, config: vConfig, usuarios: vUsuarios, login: vLogin, espera: vEspera, trocaSenha: vTrocaSenha}[S.view] || vInicio;
   let html; try { html = V(); } catch (e) { console.error(e); html = `<div class="card"><h2>Algo deu errado nesta tela</h2><p class="sub">${h(e.message)}</p></div>`; }
   $('#main').innerHTML = html;
   const fab = (['lotes', 'inicio'].includes(S.view) && pode('lote') && S.lotes.length) ? '<button class="fab" data-act="novoLote">+ Novo lote</button>' : '';
@@ -475,7 +480,7 @@ function vLote() {
   if (s === 'decisao' && pode('dg')) passo = perguntaRessinc(l);
   if (s === 'decisao' && !pode('dg')) passo = `<div class="card"><p class="sub">Aguardando o veterinário decidir sobre a ressincronização das ${fN(m.vaz)} vazias.</p></div>`;
   if (s === 'ressinc' && filho) passo = `<div class="card"><h2>Vazias em ressincronização</h2><p class="sub">${fN(m.vaz)} vazias do ${dgNome(l)} foram para o lote ${h(filho.nome)}.</p><div class="acts"><button class="btn pri" data-go="lote" data-id="${h(filho.id)}">Abrir ${h(curto(filho))}</button></div></div>`;
-  if (s === 'encerrado' && pode('dg')) passo = `<div class="card"><h2>IATF encerrada</h2><p class="sub">As vazias não foram ressincronizadas. O DG geral (final) entra no fim da estação. ${txtDGGeral()}.</p>${dgGeralLiberado() ? `<div class="acts"><button class="btn pri" data-go="dgfinal" data-id="${h(r.id)}">Registrar DG geral</button></div>` : ''}</div>`;
+  if (s === 'encerrado' && pode('dgf')) passo = `<div class="card"><h2>IATF encerrada</h2><p class="sub">As vazias não foram ressincronizadas. O DG geral (final) entra no fim da estação. ${txtDGGeral()}.</p>${dgGeralLiberado() ? `<div class="acts"><button class="btn pri" data-go="dgfinal" data-id="${h(r.id)}">Registrar DG geral</button></div>` : ''}</div>`;
   return `<div class="card"><h2 style="overflow-wrap:anywhere">${h(l.nome)}</h2>
     <div class="tags">${tagSt(l)}<span class="tag">${h(l.categoria)}</span>${rod(l) > 1 ? `<span class="tag s-res">${rodNome(rod(l))}</span>` : ''}</div>
     <div class="kv" style="margin-top:12px">
@@ -504,7 +509,7 @@ function vLote() {
     ${pode('ia') && l.inseminadas > 0 ? `<button class="btn" data-act="regIA" data-id="${h(l.id)}">Corrigir IA</button>` : ''}
     ${pode('dg') && l.dg ? `<button class="btn" data-go="dg" data-id="${h(l.id)}">Corrigir ${dgNome(l)}</button>` : ''}
     ${pode('dg') && l.ressinc ? `<button class="btn" data-act="mudarDecisao" data-id="${h(l.id)}">Alterar decisão de ressinc.</button>` : ''}
-    ${pode('dg') && rod(l) === 1 && l.dg && dgGeralLiberado() ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG geral</button>` : ''}
+    ${pode('dgf') && rod(l) === 1 && l.dg && dgGeralLiberado() ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG geral</button>` : ''}
     ${l.dg ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dg">Enviar resultado do ${dgNome(l)}</button>` : ''}
     ${l.dgFinal ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dgf">Enviar resultado do DG geral</button>` : ''}
     ${pode('excluir') ? `<button class="btn danger" data-act="excluirLote" data-id="${h(l.id)}">Excluir lote</button>` : ''}
@@ -679,13 +684,14 @@ function vManejos() {
   <div class="list">${ag.length ? ag.map(l => { const j = janelaDG(l), sit = situacaoDG(l); return linha(l, `${dgNome(l)} previsto ${fD(j.prev)} · permitido de ${txtJanela(j)}${sit === 'fechado' ? ' · <b style="color:var(--bad)">prazo encerrado</b>' : sit === 'cedo' ? ` · liberado em ${difDias(j.ini, t)} dia(s)` : ' · <b style="color:var(--ok)">liberado</b>'} · ${fN(l.inseminadas)} inseminadas`, pode('dg') && sit === 'aberto' ? `<button class="btn pri" data-go="dg" data-id="${h(l.id)}">Registrar ${dgNome(l)}</button>` : ''); }).join('') : '<p class="sub">Nenhum lote aguardando DG.</p>'}</div>
   <div class="sec"><h2>DG geral (final)</h2></div>
   <div class="card"><p class="sub" style="margin:0"><b>${txtDGGeral()}.</b> ${enc.length ? `${enc.length} grupo(s) com IATF encerrada e sem DG geral.` : 'Lance o DG geral de um ou vários lotes de uma vez.'}</p>
-    ${pode('dg') && dgGeralLiberado() ? '<div class="acts"><button class="btn pri" data-go="dgfinal">Lançar DG geral</button></div>' : pode('cfg') && !S.cfg.dataDGGeral ? '<div class="acts"><button class="btn" data-go="config">Definir data em Configurações</button></div>' : ''}</div>
+    ${pode('dgf') && dgGeralLiberado() ? '<div class="acts"><button class="btn pri" data-go="dgfinal">Lançar DG geral</button></div>' : pode('cfg') && !S.cfg.dataDGGeral ? '<div class="acts"><button class="btn" data-go="config">Definir data em Configurações</button></div>' : ''}</div>
   <div class="sec"><h2>Em protocolo (${pro.length})</h2></div>
   <div class="list">${pro.length ? pro.map(l => linha(l, `D0 ${fD(l.d0)} · IA prevista ${fD(l.dataIA)} · ${fN(l.implantadas)} implantadas`, pode('ia') ? `<button class="btn" data-act="regIA" data-id="${h(l.id)}">Registrar IA</button>` : '')).join('') : '<p class="sub">Nenhum lote em protocolo.</p>'}</div>`;
 }
 
 // ---------------- DG FINAL (um ou vários lotes) ----------------
 function vDGFinal() {
+  if (!pode('dgf')) return '<div class="card"><h2>DG geral</h2><p class="sub">Seu usuário não tem permissão para lançar o DG geral.</p></div>';
   if (!dgGeralLiberado()) return `<div class="card"><h2>DG geral</h2><p class="sub">${txtDGGeral()}.</p><div class="acts"><button class="btn" data-act="voltar">Voltar</button>${pode('cfg') ? '<button class="btn pri" data-go="config">Ir para Configurações</button>' : ''}</div></div>`;
   const sel = S.param, todos = S.mostrarTodosDGF;
   let cand = raizes(S.lotes).filter(r => todos || r.id === sel || cadeia(r).some(x => x.dgFinal) || cadeia(r).slice(-1)[0].ressinc === 'nao');
@@ -793,7 +799,7 @@ const descFiltro = f => [f.fazenda && 'Retiro: ' + nomeFaz(f.fazenda), f.estacao
   f.lote && porId(f.lote) && 'Lote: ' + porId(f.lote).nome, (f.de || f.ate) && `D0 de ${f.de ? fD(f.de) : '...'} a ${f.ate ? fD(f.ate) : '...'}`].filter(Boolean).join(' · ') || 'Todos os lotes';
 
 function vRelatorios() {
-  if (!pode('rel')) return '<div class="card"><h2>Relatórios</h2><p class="sub">Seu perfil (Operador) não tem acesso aos relatórios. Peça ao administrador.</p></div>';
+  if (!pode('rel')) return '<div class="card"><h2>Relatórios</h2><p class="sub">Seu usuário não tem permissão para ver relatórios. Peça ao administrador.</p></div>';
   if (!S.lotes.length) return vVazio();
   const f = S.fRel, lotes = filtrar(f), r = relatorio(S.relTipo, lotes), a = agreg(lotes);
   return `<div class="card"><h2>Filtros</h2><div style="height:8px"></div>
@@ -1046,7 +1052,7 @@ async function gerarPdf(ids, tipo) {
 function vConfig() {
   const c = S.cfg, nuvemCfg = window.SUPABASE_CONFIG;
   const conta = S.modo === 'nuvem' && S.user
-    ? `<p><b>${h(S.user.nome)}</b> · ${h(S.user.email || '')}<br><span class="tag">${h(S.user.perfil)}</span></p><div class="acts">${pode('usu') ? '<button class="btn" data-go="usuarios">Gerenciar usuários</button>' : ''}<button class="btn" data-act="sair">Sair</button></div>`
+    ? `<p><b>${h(S.user.nome)}</b> · ${h(S.user.login || S.user.email || '')}<br><span class="tag">${h(S.user.perfil)}</span></p><div class="acts">${pode('usu') ? '<button class="btn pri" data-go="usuarios">Usuários e acessos</button>' : ''}<button class="btn" data-act="trocarMinhaSenha">Trocar minha senha</button><button class="btn" data-act="sair">Sair</button></div>`
     : `<p class="sub">Modo local: os dados ficam só neste aparelho. Para testar os perfis de acesso, escolha um perfil abaixo.</p>
        <label class="f"><span>Perfil de teste</span><select id="perfilTeste">${opts(Object.keys(PERFIS), S.user.perfil)}</select><small>${h(PERFIS[S.user.perfil].d)}</small></label>`;
   return `<div class="card"><h2>Conta e perfil</h2>${conta}</div>
@@ -1079,7 +1085,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.5.1</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.6.0</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
@@ -1130,26 +1136,111 @@ function exemplo() {
 
 // ---------------- LOGIN E USUÁRIOS ----------------
 function vLogin() {
-  return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt=""><h2 style="margin-top:10px">Gestão Reprodutiva IATF</h2>${nomeFazenda() ? `<p style="margin:4px 0 0;font-weight:600">${h(nomeFazenda())}</p>` : ''}<p class="sub">Entre com seu e-mail e senha</p></div>
-    <form data-form="login" novalidate><label class="f"><span>E-mail</span><input type="email" name="email" autocomplete="email" required></label>
+  return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt=""><h2 style="margin-top:10px">Gestão Reprodutiva IATF</h2>${nomeFazenda() ? `<p style="margin:4px 0 0;font-weight:600">${h(nomeFazenda())}</p>` : ''}<p class="sub">Entre com seu usuário e senha</p></div>
+    <form data-form="login" novalidate><label class="f"><span>Usuário (ou e-mail)</span><input type="text" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
     <label class="f"><span>Senha</span><input type="password" name="senha" autocomplete="current-password" required minlength="6"></label>
-    <label class="f" id="wrapNome" hidden><span>Seu nome</span><input type="text" name="nome" autocomplete="name"></label>
     <p class="err" id="lErr"></p>
     <button class="btn pri block" type="submit" id="btLogin">Entrar</button>
-    <div class="acts"><button type="button" class="btn" data-act="modoCriar">Criar conta</button><button type="button" class="btn" data-act="esqueci">Esqueci a senha</button></div></form>
-    <p class="help">Novas contas entram como Operador e precisam ser liberadas pelo administrador. A primeira conta criada vira Administrador. O primeiro acesso precisa de internet; depois o app funciona offline.</p></div>`;
+    <div class="acts"><button type="button" class="btn" data-act="esqueci">Esqueci a senha</button></div></form>
+    <p class="help">O administrador cria o seu usuário com uma senha provisória. No primeiro acesso você cria a sua própria senha. O primeiro acesso precisa de internet; depois o app funciona offline.</p></div>`;
 }
 function vEspera() {
-  return `<div class="card" style="max-width:460px;margin:20px auto;text-align:center"><h2>Conta aguardando liberação</h2><p class="sub">Sua conta (${h(S.user && S.user.email)}) foi criada. Peça ao administrador para liberar o acesso e definir seu perfil.</p><div class="acts"><button class="btn" data-act="sair">Sair</button></div></div>`;
+  return `<div class="card" style="max-width:460px;margin:20px auto;text-align:center"><h2>Acesso bloqueado</h2><p class="sub">O usuário ${h(S.user && (S.user.login || S.user.email))} está sem acesso liberado. Fale com o administrador.</p><div class="acts"><button class="btn" data-act="sair">Sair</button></div></div>`;
 }
+function vTrocaSenha() {
+  return `<form class="card" data-form="trocaSenha" style="max-width:460px;margin:20px auto" novalidate><h2>Crie a sua senha</h2>
+    <p class="sub">Olá, ${h(S.user ? S.user.nome : '')}. Você entrou com a senha provisória. Para continuar, escolha uma senha só sua, com pelo menos 6 caracteres.</p><div style="height:10px"></div>
+    <label class="f"><span>Nova senha</span><input type="password" name="nova" autocomplete="new-password" minlength="6"></label>
+    <label class="f"><span>Repita a nova senha</span><input type="password" name="conf" autocomplete="new-password" minlength="6"></label>
+    <p class="err" id="tErr"></p><button class="btn pri block" type="submit" id="btTroca">Salvar e entrar</button>
+    <div class="acts"><button type="button" class="btn" data-act="sair">Sair</button></div></form>`;
+}
+async function trocarSenhaObrigatoria(f) {
+  const err = $('#tErr'), nova = f.nova.value, conf = f.conf.value; err.textContent = '';
+  if (nova.length < 6) { err.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
+  if (nova !== conf) { err.textContent = 'As duas senhas não são iguais.'; return; }
+  if (S._senhaLogin && nova === S._senhaLogin) { err.textContent = 'Escolha uma senha diferente da provisória.'; return; }
+  if (!navigator.onLine) { err.textContent = 'Sem internet. Conecte-se para criar a sua senha.'; return; }
+  $('#btTroca').disabled = true;
+  try {
+    const a = await sb.auth.updateUser({password: nova}); if (a.error) throw a.error;
+    const {data, error} = await sb.rpc('gr_senha_trocada'); if (error) throw error;
+    S._senhaLogin = null; definirUsuario(S.user.uid, S.user.email, data); toast('Senha criada. Bem-vindo!');
+    S.view = 'inicio'; iniciarDados();
+  } catch (e) { err.textContent = /different from the old/i.test(e.message || '') ? 'Escolha uma senha diferente da provisória.' : 'Não foi possível salvar: ' + e.message; }
+  finally { const b = $('#btTroca'); if (b) b.disabled = false; }
+}
+const urlApp = () => location.origin + location.pathname.replace(/index\.html$/, '');
+function msgAcesso(u, senha) {
+  return `*Gestão Reprodutiva IATF*${nomeFazenda() ? ' · ' + nomeFazenda() : ''}\nOlá, ${u.nome}! Seu acesso ao app:\n\nLink: ${urlApp()}\nUsuário: *${u.login || u.email}*\n${senha ? `Senha provisória: *${senha}*\n\nNo primeiro acesso o app pede para você criar a sua senha.` : 'Use a senha que você criou.'}\n\nDica: no celular, abra o link e use "Adicionar à tela inicial" para instalar o app.`;
+}
+function mostrarAcesso(u, senha) {
+  const t = msgAcesso(u, senha);
+  modal(`<h2>Enviar acesso para ${h(u.nome)}</h2><p class="sub" style="white-space:pre-line">${h(t.replace(/\*/g, ''))}</p>
+    <div style="display:grid;gap:10px;margin-top:14px"><a class="btn ok block" href="${h('https://wa.me/?text=' + encodeURIComponent(t))}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+    <button class="btn block" data-act="copiarAcesso">Copiar mensagem</button><button class="btn block" data-modal="0">Fechar</button></div>`);
+  S._msgAcesso = t;
+}
+function checksPerm(perms, perfil) {
+  const adm = perfil === 'Administrador';
+  return `<div class="perms">${PERMS.map(([k, t]) => `<label class="check"><input type="checkbox" name="p_${k}" ${adm || perms[k] ? 'checked' : ''} ${adm ? 'disabled' : ''}> ${h(t)}</label>`).join('')}</div>`;
+}
+const lerPerms = f => Object.fromEntries(PERMS.map(([k]) => [k, f.perfil.value === 'Administrador' || !!f.elements['p_' + k].checked]));
 function vUsuarios() {
-  if (!pode('usu')) return '<div class="card">Somente o administrador gerencia usuários.</div>';
-  if (!S.usuarios.length && sb) carregarUsuarios().then(() => { if (S.view === 'usuarios' && S.usuarios.length) render(); });
-  return `<div class="card"><h2>Usuários</h2><p class="sub">Defina o perfil e libere o acesso de quem criou conta.</p></div>
-  <div class="list">${S.usuarios.sort((a, b) => natural(a.nome, b.nome)).map(u => `<div class="card" style="margin:0"><b>${h(u.nome || u.email)}</b><div class="sub">${h(u.email)}</div>
-    <div class="row2" style="margin-top:10px"><label class="f"><span>Perfil</span><select data-usu="${h(u.id)}" data-campo="perfil" ${u.id === S.user.uid ? 'disabled' : ''}>${opts(Object.keys(PERFIS), u.perfil)}</select></label>
-    <label class="f"><span>Acesso</span><select data-usu="${h(u.id)}" data-campo="ativo" ${u.id === S.user.uid ? 'disabled' : ''}>${opts([{v: 'true', t: 'Liberado'}, {v: 'false', t: 'Bloqueado'}], String(!!u.ativo))}</select></label></div></div>`).join('')}</div>
-  <div class="card" style="margin-top:14px"><h3>O que cada perfil pode fazer</h3>${Object.entries(PERFIS).map(([k, v]) => `<p style="margin:8px 0"><b>${k}:</b> <span class="sub">${v.d}</span></p>`).join('')}</div>`;
+  if (!pode('usu')) return '<div class="card">Somente quem tem permissão de cadastrar usuários acessa esta tela.</div>';
+  if (S.modo !== 'nuvem') return '<div class="card"><h2>Usuários e acessos</h2><p class="sub">O cadastro de usuários com senha funciona no app publicado (com nuvem). Nesta versão de teste os dados ficam só neste aparelho; use "Perfil de teste" em Configurações para ver como cada perfil enxerga o app.</p></div>';
+  if (!S._usuCarregado) { S._usuCarregado = true; carregarUsuarios().then(() => { if (S.view === 'usuarios') render(); }); }
+  const lista = [...S.usuarios].sort((a, b) => (b.id === S.user.uid) - (a.id === S.user.uid) || natural(a.nome, b.nome));
+  return `<form class="card" data-form="novoUsu" novalidate><h2>Novo usuário</h2><p class="sub">A pessoa entra com o usuário e a senha provisória e cria a própria senha no primeiro acesso.</p><div style="height:10px"></div>
+    <div class="row2"><label class="f"><span>Nome</span><input type="text" name="nome" placeholder="Ex.: João da Silva"></label>
+    <label class="f"><span>Usuário (para entrar)</span><input type="text" name="login" placeholder="Ex.: joao" autocapitalize="none" autocorrect="off" spellcheck="false"></label></div>
+    <div class="row2"><label class="f"><span>Perfil</span><select name="perfil" data-preset>${opts(Object.keys(PERFIS).filter(p => p !== 'Administrador').concat('Administrador'), 'Técnico de campo')}</select></label>
+    <label class="f"><span>Senha provisória</span><input type="text" name="senha" autocomplete="off" placeholder="mínimo 6 caracteres"></label></div>
+    <div class="f"><span>O que pode fazer</span>${checksPerm(permPadrao('Técnico de campo'), 'Técnico de campo')}</div>
+    <p class="err" id="nErr"></p><button class="btn pri" type="submit">Criar usuário</button></form>
+  <div class="sec"><h2>Usuários cadastrados (${lista.length})</h2></div>
+  <div class="list">${lista.length ? lista.map(cartaoUsuario).join('') : '<p class="sub">Carregando…</p>'}</div>`;
+}
+function cartaoUsuario(u) {
+  const eu = u.id === S.user.uid, perms = Object.keys(u.permissoes || {}).length ? u.permissoes : permPadrao(u.perfil);
+  return `<form class="card" style="margin:0" data-form="usu" data-id="${h(u.id)}" novalidate>
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${h(u.nome)}</b><div class="sub">${u.login ? `Usuário: <b>${h(u.login)}</b>` : h(u.email || '')} · ${h(u.perfil)}</div></div>
+    <div class="tags">${eu ? '<span class="tag">Você</span>' : ''}<span class="tag ${u.ativo ? 's-fin' : 's-dec'}">${u.ativo ? 'Acesso liberado' : 'Bloqueado'}</span>${u.troca_senha ? '<span class="tag s-agu">Ainda não fez o 1º acesso</span>' : ''}</div></div>
+    ${eu ? '<p class="help">Seu próprio acesso não é alterado aqui, para você não se trancar fora. Para mudar a sua senha, use "Trocar minha senha" em Configurações.</p>' : `
+    <div class="row2" style="margin-top:12px"><label class="f"><span>Nome</span><input type="text" name="nome" value="${h(u.nome)}"></label>
+    <label class="f"><span>Perfil</span><select name="perfil" data-preset>${opts(Object.keys(PERFIS), u.perfil)}</select></label></div>
+    <div class="f"><span>O que pode fazer</span>${checksPerm(perms, u.perfil)}</div>
+    <label class="check"><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''}> <b>Acesso liberado</b></label>
+    <div class="acts"><button class="btn pri" type="submit">Salvar alterações</button><button type="button" class="btn" data-act="redefinirSenha" data-id="${h(u.id)}">Nova senha provisória</button><button type="button" class="btn" data-act="enviarAcesso" data-id="${h(u.id)}">Enviar link do app</button></div>`}
+  </form>`;
+}
+async function criarUsuario(f) {
+  const err = $('#nErr'); err.textContent = '';
+  const nome = f.nome.value.trim(), login = f.login.value.trim().toLowerCase(), senha = f.senha.value, perfil = f.perfil.value;
+  if (!nome) { err.textContent = 'Informe o nome.'; return; }
+  if (!/^[a-z0-9._-]{3,30}$/.test(login)) { err.textContent = 'Usuário: de 3 a 30 letras minúsculas, números, ponto, traço ou sublinhado (sem espaço e sem acento).'; return; }
+  if (senha.length < 6) { err.textContent = 'A senha provisória precisa ter pelo menos 6 caracteres.'; return; }
+  if (!navigator.onLine) { err.textContent = 'Sem internet. O cadastro de usuários precisa de conexão.'; return; }
+  const {data, error} = await sb.rpc('gr_criar_usuario', {p_login: login, p_nome: nome, p_perfil: perfil, p_permissoes: lerPerms(f), p_senha: senha});
+  if (error) { err.textContent = error.message; return; }
+  await carregarUsuarios(); render(); toast(`Usuário ${login} criado.`); mostrarAcesso(data, senha);
+}
+async function salvarUsuario(f) {
+  const id = f.dataset.id, val = {nome: f.nome.value.trim(), perfil: f.perfil.value, permissoes: lerPerms(f), ativo: f.ativo.checked};
+  if (!navigator.onLine) { toast('Sem internet. Alterar usuários precisa de conexão.'); return; }
+  const {data, error} = await sb.from('gr_usuarios').update(val).eq('id', id).select();
+  if (error || !data || !data.length) { toast('Não foi possível salvar: ' + (error ? error.message : 'sem permissão')); return; }
+  await carregarUsuarios(); render(); toast('Acesso de ' + val.nome + ' atualizado.');
+}
+async function redefinirSenha(id) {
+  const u = S.usuarios.find(x => x.id === id); if (!u) return;
+  const r = await modal(`<form data-form="senhaProv"><h2>Nova senha provisória</h2><p class="sub">${h(u.nome)} (${h(u.login || u.email)}) vai entrar com esta senha e criar uma nova no próximo acesso.</p>
+    <label class="f"><span>Senha provisória</span><input type="text" name="senha" autocomplete="off" minlength="6"></label><p class="err" id="mErr"></p>
+    <div class="acts"><button type="button" class="btn" data-modal="0">Cancelar</button><button class="btn pri" type="submit">Definir senha</button></div></form>`);
+  if (!r) return;
+  const {error} = await sb.rpc('gr_redefinir_senha', {p_id: id, p_senha: r.senha});
+  if (error) { toast('Não foi possível: ' + error.message); return; }
+  await carregarUsuarios(); render(); toast('Senha provisória definida.'); mostrarAcesso(u, r.senha);
 }
 // ---------------- NUVEM (Supabase) ----------------
 // Local-first: tudo é gravado no aparelho na hora; uma fila envia ao Supabase quando há internet.
@@ -1177,7 +1268,7 @@ function enfileirar(itens) {
 }
 const gravarCache = () => { ls.set(K_CACHE, S.lotes); };
 async function enviar() {
-  if (!sb || enviando || !navigator.onLine || !S.user || !S.user.ativo) { estadoSync(); return; }
+  if (!sb || enviando || !navigator.onLine || !liberado()) { estadoSync(); return; }
   const f = fila(); if (!f.length) { estadoSync(); return; }
   enviando = true; estadoSync();
   const feitos = new Set(); let erroRede = false, recusado = null;
@@ -1202,7 +1293,7 @@ async function enviar() {
   if (erroRede) setTimeout(enviar, 30000);
 }
 async function puxar() {
-  if (!sb || !navigator.onLine || !S.user || !S.user.ativo) return;
+  if (!sb || !navigator.onLine || !liberado()) return;
   const {data, error} = await sb.from('gr_lotes').select('*').order('nome');
   if (error) { console.warn('puxar', error); return; }
   const pend = fila(), ups = new Map(pend.filter(x => x.op === 'up').map(x => [x.id, x])), dels = new Set(pend.filter(x => x.op === 'del').map(x => x.id));
@@ -1250,48 +1341,52 @@ async function iniciarNuvem(cfg) {
 async function entrarComSessao(sessao) {
   const u = sessao.user, salvo = ls.get(K_PERFIL, null);
   S.lotes = ls.get(K_CACHE, []); S.cfg = Object.assign(JSON.parse(JSON.stringify(CFG0)), ls.get(K_CFGN, {}));
-  if (salvo && salvo.id === u.id) S.user = {uid: u.id, email: u.email, nome: salvo.nome, perfil: salvo.perfil, ativo: salvo.ativo};
+  if (salvo && salvo.id === u.id) definirUsuario(u.id, u.email, salvo);
   if (navigator.onLine) {
     const {data, error} = await sb.rpc('gr_registrar', {p_nome: (u.user_metadata && u.user_metadata.nome) || ''});
-    if (!error && data) { S.user = {uid: u.id, email: u.email, nome: data.nome, perfil: data.perfil, ativo: data.ativo}; ls.set(K_PERFIL, data); }
+    if (!error && data) definirUsuario(u.id, u.email, data);
     else if (error && !S.user) { S.view = 'login'; render(); toast('Não foi possível confirmar o acesso: ' + error.message); return; }
   }
   if (!S.user) { S.view = 'login'; render(); toast('Sem internet: o primeiro acesso precisa de conexão.'); return; }
   if (!S.user.ativo) { S.view = 'espera'; render(); return; }
-  if (['login', 'espera'].includes(S.view)) S.view = 'inicio';
+  if (S.user.troca_senha) { S.view = 'trocaSenha'; render(); return; }
+  iniciarDados();
+}
+function definirUsuario(uid, email, d) {
+  S.user = {uid, email, nome: d.nome, login: d.login, perfil: d.perfil, ativo: d.ativo, troca_senha: !!d.troca_senha, permissoes: d.permissoes || {}};
+  ls.set(K_PERFIL, Object.assign({}, d, {id: uid}));
+}
+function iniciarDados() {
+  if (['login', 'espera', 'trocaSenha'].includes(S.view)) S.view = 'inicio';
   render(); estadoSync();
   if (!canal) canal = sb.channel('gr-mudancas')
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_lotes'}, puxarLogo)
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_config'}, puxarLogo)
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_usuarios'}, async p => {
-      if (p.new && p.new.id === S.user.uid) { ls.set(K_PERFIL, p.new); const mudou = p.new.ativo !== S.user.ativo || p.new.perfil !== S.user.perfil;
-        Object.assign(S.user, {perfil: p.new.perfil, ativo: p.new.ativo}); if (mudou) { S.view = S.user.ativo ? 'inicio' : 'espera'; render(); } }
+      if (p.new && p.new.id === S.user.uid) { const antes = JSON.stringify([S.user.perfil, S.user.ativo, S.user.troca_senha, S.user.permissoes]);
+        definirUsuario(S.user.uid, S.user.email, p.new);
+        if (antes !== JSON.stringify([S.user.perfil, S.user.ativo, S.user.troca_senha, S.user.permissoes])) {
+          S.view = !S.user.ativo ? 'espera' : S.user.troca_senha ? 'trocaSenha' : (['espera', 'trocaSenha'].includes(S.view) ? 'inicio' : S.view); S.pilha = []; render(); toast('Seu acesso foi atualizado pelo administrador.'); } }
       if (pode('usu')) { await carregarUsuarios(); if (S.view === 'usuarios') render(); } })
     .subscribe();
   enviar(); puxar();
 }
 async function novaSenha() {
-  const r = await modal(`<form data-form="senha"><h2>Nova senha</h2><label class="f"><span>Digite a nova senha</span><input type="password" name="senha" minlength="6" autocomplete="new-password"></label><p class="err" id="mErr"></p><div class="acts"><button type="button" class="btn" data-modal="0">Cancelar</button><button class="btn pri" type="submit">Salvar senha</button></div></form>`);
+  const r = await modal(`<form data-form="senha"><h2>Nova senha</h2><label class="f"><span>Nova senha</span><input type="password" name="senha" minlength="6" autocomplete="new-password"></label><label class="f"><span>Repita a nova senha</span><input type="password" name="conf" minlength="6" autocomplete="new-password"></label><p class="err" id="mErr"></p><div class="acts"><button type="button" class="btn" data-modal="0">Cancelar</button><button class="btn pri" type="submit">Salvar senha</button></div></form>`);
   if (!r) return;
   const {error} = await sb.auth.updateUser({password: r.senha}); toast(error ? 'Erro: ' + error.message : 'Senha alterada.');
 }
-async function login(f, criar) {
-  const err = $('#lErr'); err.textContent = ''; const email = f.email.value.trim(), senha = f.senha.value;
-  if (!email || senha.length < 6) { err.textContent = 'Informe e-mail e senha (mínimo 6 caracteres).'; return; }
+const emailDoUsuario = u => u.includes('@') ? u.trim() : u.trim().toLowerCase() + '@iatf.local';
+async function login(f) {
+  const err = $('#lErr'); err.textContent = ''; const usuario = f.usuario.value.trim(), senha = f.senha.value;
+  if (!usuario || senha.length < 6) { err.textContent = 'Informe usuário e senha (mínimo 6 caracteres).'; return; }
   if (!navigator.onLine) { err.textContent = 'Sem internet. O login precisa de conexão; depois o app funciona offline.'; return; }
-  const M = {'Invalid login credentials': 'E-mail ou senha incorretos.', 'Email not confirmed': 'Confirme o e-mail antes de entrar (veja sua caixa de entrada).', 'User already registered': 'Este e-mail já tem conta. Use Entrar.'};
   $('#btLogin').disabled = true;
   try {
-    if (!criar) {
-      const {data, error} = await sb.auth.signInWithPassword({email, password: senha});
-      if (error) throw error; await entrarComSessao(data.session); return;
-    }
-    const nome = f.nome.value.trim();
-    const {data, error} = await sb.auth.signUp({email, password: senha, options: {data: {nome}, emailRedirectTo: location.origin + location.pathname}});
+    const {data, error} = await sb.auth.signInWithPassword({email: emailDoUsuario(usuario), password: senha});
     if (error) throw error;
-    if (data.session) await entrarComSessao(data.session);
-    else err.innerHTML = '<span style="color:var(--ok)">Conta criada. Enviamos um e-mail de confirmação: clique no link e depois entre com sua senha.</span>';
-  } catch (e) { err.textContent = M[e.message] || e.message; }
+    S._senhaLogin = senha; await entrarComSessao(data.session);
+  } catch (e) { err.textContent = /invalid login credentials/i.test(e.message || '') ? 'Usuário ou senha incorretos.' : e.message; }
   finally { const b = $('#btLogin'); if (b) b.disabled = false; }
 }
 
@@ -1333,8 +1428,12 @@ document.addEventListener('click', async e => {
       if (n && !await confirmar('Sair com alterações não enviadas?', `${n} alteração(ões) ainda não chegaram à nuvem e serão perdidas.`, 'Sair mesmo assim', true)) return;
       ls.del(K_CACHE); ls.del(K_FILA); ls.del(K_PERFIL); if (sb) await sb.auth.signOut(); return; }
     case 'sincronizar': await enviar(); await puxar(); toast(fila().length ? 'Ainda há alterações aguardando internet.' : 'Dados sincronizados.'); return;
-    case 'modoCriar': { const w = $('#wrapNome'); w.hidden = !w.hidden; $('#btLogin').textContent = w.hidden ? 'Entrar' : 'Criar conta'; t.textContent = w.hidden ? 'Criar conta' : 'Já tenho conta'; return; }
-    case 'esqueci': { const em = document.querySelector('form[data-form=login]').email.value.trim(); if (!em) { $('#lErr').textContent = 'Digite seu e-mail acima.'; return; }
+    case 'redefinirSenha': return redefinirSenha(id);
+    case 'enviarAcesso': { const u = S.usuarios.find(x => x.id === id); if (u) mostrarAcesso(u, ''); return; }
+    case 'copiarAcesso': try { await navigator.clipboard.writeText(S._msgAcesso || ''); toast('Mensagem copiada.'); } catch (x) { toast('Não foi possível copiar aqui; use o WhatsApp.'); } return;
+    case 'trocarMinhaSenha': return novaSenha();
+    case 'esqueci': { const em = document.querySelector('form[data-form=login]').usuario.value.trim();
+      if (!em.includes('@')) { $('#lErr').textContent = 'Peça ao administrador para definir uma nova senha provisória para o seu usuário.'; return; }
       const {error} = await sb.auth.resetPasswordForEmail(em, {redirectTo: location.origin + location.pathname}); if (error) $('#lErr').textContent = error.message; else toast('Enviamos um e-mail para redefinir a senha.'); return; }
     case 'migrar': { const d = ls.get(K_DADOS, {lotes: []}); if (await confirmar('Enviar dados locais?', `${d.lotes.length} lote(s) deste aparelho serão enviados para a nuvem.`, 'Enviar')) { Dados.salvar(d.lotes); toast('Dados enviados.'); } return; }
   }
@@ -1346,8 +1445,12 @@ document.addEventListener('submit', e => {
   else if (k === 'dg') salvarDG(f);
   else if (k === 'dgfinal') salvarDGFinal(f);
   else if (k === 'cfg') salvarCfgForm(f);
-  else if (k === 'login') login(f, !$('#wrapNome').hidden);
-  else if (k === 'senha') { if ((f.senha.value || '').length < 6) { $('#mErr').textContent = 'Mínimo 6 caracteres.'; return; } fecharModal({senha: f.senha.value}); }
+  else if (k === 'login') login(f);
+  else if (k === 'trocaSenha') trocarSenhaObrigatoria(f);
+  else if (k === 'novoUsu') criarUsuario(f);
+  else if (k === 'usu') salvarUsuario(f);
+  else if (k === 'senhaProv') { if ((f.senha.value || '').length < 6) { $('#mErr').textContent = 'Mínimo 6 caracteres.'; return; } fecharModal({senha: f.senha.value}); }
+  else if (k === 'senha') { if ((f.senha.value || '').length < 6) { $('#mErr').textContent = 'Mínimo 6 caracteres.'; return; } if (f.senha.value !== f.conf.value) { $('#mErr').textContent = 'As duas senhas não são iguais.'; return; } fecharModal({senha: f.senha.value}); }
   else if (k === 'ia') { const d = f.data.value, q = num(f.qtd.value), max = +f.qtd.max, er = $('#mErr');
     if (!d || q == null || q < 0) { er.textContent = 'Informe data e quantidade.'; return; } if (q > max) { er.textContent = 'Inseminadas não pode passar de ' + max + '.'; return; }
     fecharModal({data: d, qtd: q}); }
@@ -1358,11 +1461,8 @@ document.addEventListener('change', e => {
   if (t.id === 'fIniEst') { S.fIni.estacao = t.value; render(); }
   if (t.id === 'fIniFaz') { S.fIni.fazenda = t.value; render(); }
   if (t.dataset.fr) { S.fRel[t.dataset.fr] = t.value; render(); }
-  if (t.dataset.usu) {
-    const val = t.dataset.campo === 'ativo' ? t.value === 'true' : t.value;
-    sb.from('gr_usuarios').update({[t.dataset.campo]: val}).eq('id', t.dataset.usu).select().then(({data, error}) => {
-      if (error || !data || !data.length) toast('Não foi possível atualizar: ' + (error ? error.message : 'sem permissão')); else { toast('Usuário atualizado.'); carregarUsuarios(); } });
-  }
+  if (t.dataset.preset !== undefined && t.form) { const f = t.form, adm = t.value === 'Administrador', pp = permPadrao(t.value);
+    PERMS.forEach(([k]) => { const c = f.elements['p_' + k]; if (c) { c.checked = adm || pp[k]; c.disabled = adm; } }); }
 });
 document.addEventListener('input', e => {
   const t = e.target; if (!t.classList || !t.classList.contains('dt-txt')) return;

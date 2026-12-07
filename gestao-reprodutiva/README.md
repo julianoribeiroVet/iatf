@@ -27,7 +27,19 @@ gestao-reprodutiva/
     supabase/schema.sql  tabelas, funções e regras de segurança (já aplicado no projeto)
 ```
 
-## Primeiro acesso
+## Usuários e senhas
+
+- O **Administrador** cria cada usuário em **Configurações → Usuários e acessos**: nome, usuário
+  (ex.: `gerente`), perfil e uma **senha provisória**. O app gera a mensagem com o link para enviar pelo WhatsApp.
+- A pessoa entra com o **usuário** e a senha provisória e o app **obriga a criar uma senha própria**
+  antes de mostrar qualquer dado.
+- Para cada usuário o administrador marca o que ele pode fazer: cadastrar lotes, registrar IA,
+  lançar DG1/DG2, lançar DG geral, excluir, ver relatórios, alterar configurações e cadastrar usuários.
+  O perfil (Veterinário, Gerente, Técnico de campo) só sugere as marcações iniciais.
+- Esqueceu a senha: o administrador toca em **Nova senha provisória** no cartão da pessoa.
+- As regras valem também no banco (`codigo-fonte/supabase/002_usuarios_permissoes.sql`).
+
+## Primeiro acesso (histórico)
 
 1. No painel do Supabase (projeto Gestão em Pecuária) → **Authentication → URL Configuration**:
    - *Site URL:* `https://julianoribeirovet.github.io/iatf/gestao-reprodutiva` → Save
