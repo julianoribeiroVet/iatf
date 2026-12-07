@@ -370,7 +370,8 @@ function met(l) {
   const impl = +l.implantadas || 0, ins = +l.inseminadas || 0, dg = l.dg;
   const diag = dg ? +dg.diagnosticadas || 0 : 0, pr = dg ? +dg.prenhas || 0 : 0;
   const fd = l.dgFinal ? +l.dgFinal.diagnosticadas || 0 : 0, fp = l.dgFinal ? +l.dgFinal.prenhas || 0 : 0;
-  return {impl, ins, diag, pr, vaz: dg ? diag - pr : null, servico: pct(ins, impl), concepcao: dg ? pct(pr, ins) : null,
+  const faltouIA = l.faltouIA == null ? null : +l.faltouIA, faltouDG = dg && dg.faltou != null ? +dg.faltou : null;
+  return {impl, ins, diag, pr, faltouIA, faltouDG, vaz: dg ? diag - pr : null, servico: pct(ins, impl), concepcao: dg ? pct(pr, ins) : null,
     prenhez: dg ? pct(pr, diag) : null, pVaz: dg ? pct(diag - pr, diag) : null, fd, fp, final: l.dgFinal ? pct(fp, fd) : null};
 }
 function familia(r) {
@@ -738,6 +739,7 @@ function vLote() {
   <div class="card"><h2>Indicadores do lote</h2>
     <div class="res" style="margin-top:10px">
       <div><b>${fN(m.impl)}</b><span>Implantadas</span></div><div><b>${l.inseminadas > 0 ? fN(m.ins) : '—'}</b><span>Inseminadas</span></div>
+      <div><b>${l.inseminadas > 0 ? fN(m.faltouIA || 0) : '—'}</b><span>Faltou IA</span></div><div><b>${l.dg ? fN(m.faltouDG || 0) : '—'}</b><span>Faltou ao ${dgNome(l)}</span></div>
       <div><b>${fP(m.servico)}</b><span>Taxa de serviço</span></div><div><b>${fP(m.concepcao)}</b><span>Taxa de concepção</span></div>
       <div class="p"><b>${l.dg ? fN(m.pr) : '—'}</b><span>Prenhas ${dgNome(l)}</span></div><div class="v"><b>${l.dg ? fN(m.vaz) : '—'}</b><span>Vazias ${dgNome(l)}</span></div>
       <div class="p"><b>${fP(m.prenhez)}</b><span>Taxa de prenhez ${dgNome(l)}</span></div><div class="v"><b>${fP(m.pVaz)}</b><span>% de vazias</span></div>
@@ -755,6 +757,7 @@ function vLote() {
     ${pode('dg') && l.dg ? `<button class="btn" data-go="dg" data-id="${h(l.id)}">Corrigir ${dgNome(l)}</button>` : ''}
     ${pode('dg') && l.ressinc ? `<button class="btn" data-act="mudarDecisao" data-id="${h(l.id)}">Alterar decisão de ressinc.</button>` : ''}
     ${pode('dgf') && rod(l) === 1 && l.dg && dgGeralLiberado() ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG geral</button>` : ''}
+    ${l.inseminadas > 0 ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="ia">Enviar resultado da IATF</button>` : ''}
     ${l.dg ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dg">Enviar resultado do ${dgNome(l)}</button>` : ''}
     ${l.dgFinal ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dgf">Enviar resultado do DG geral</button>` : ''}
     ${pode('excluir') ? `<button class="btn danger" data-act="excluirLote" data-id="${h(l.id)}">Excluir lote</button>` : ''}
@@ -800,6 +803,7 @@ function vLoteForm() {
       <label class="f"><span>Qtd. implantada <em>*</em></span><input type="number" name="implantadas" inputmode="numeric" min="1" value="${h(v.implantadas)}">${rs && orig && orig.dg ? `<small>Vazias no ${dgNome(orig)}: ${fN(met(orig).vaz)}</small>` : ''}</label></div>
     <div class="row2"><label class="f"><span>${rs ? 'Data IA ressinc.' : 'Data da IA'}</span>${campoData('dataIA', v.dataIA, 'id="fIA"')}<small>Padrão: D0 + ${S.cfg.diasIA} dias</small></label>
       <label class="f"><span>Qtd. inseminada</span><input type="number" name="inseminadas" inputmode="numeric" min="0" value="${h(v.inseminadas)}"><small>Preencha no dia da IA</small></label></div>
+    <div class="row2"><label class="f"><span>Faltou IA (qtd.)</span><input type="number" name="faltouIA" inputmode="numeric" min="0" value="${h(v.faltouIA ?? '')}"><small>Implantadas que não vieram à IATF</small></label><div></div></div>
     <div class="err" id="fErr"></div>
     <div class="acts"><button type="button" class="btn" data-act="voltar">Cancelar</button><button class="btn pri" type="submit">${novo ? 'Cadastrar lote' : 'Salvar'}</button></div>
   </form>`;
@@ -820,7 +824,7 @@ function salvarLoteForm(f) {
   const v = k => (fd.get(k) || '').toString().trim();
   const o = Object.assign({}, old || {id: uid(), rodada: 1, origemId: null, dg: null, ressinc: null, dgFinal: null});
   o.nome = v('nome'); o.d0 = v('d0'); o.dataIA = v('dataIA') || (o.d0 ? addDias(o.d0, S.cfg.diasIA) : '');
-  o.implantadas = num(v('implantadas')); o.inseminadas = num(v('inseminadas')); o.protocolo = v('protocolo');
+  o.implantadas = num(v('implantadas')); o.inseminadas = num(v('inseminadas')); o.faltouIA = num(v('faltouIA')); o.protocolo = v('protocolo');
   if (rod(o) === 1) { o.categoria = v('categoria'); o.fazenda = v('fazenda').toUpperCase(); o.estacao = v('estacao'); o.carimbo = v('carimbo'); }
   const e = [];
   if (!o.nome) e.push('Informe o nome do lote.');
@@ -828,6 +832,7 @@ function salvarLoteForm(f) {
   if (!(o.implantadas > 0)) e.push('Informe a quantidade implantada.');
   if (!o.d0) e.push('Informe a data D0.');
   if (o.inseminadas != null && o.inseminadas > o.implantadas) e.push('Inseminadas não pode ser maior que implantadas.');
+  if ((o.inseminadas || 0) + (o.faltouIA || 0) > o.implantadas) e.push('Inseminadas + faltou IA não pode passar das implantadas.');
   if (o.dataIA && o.d0 && o.dataIA < o.d0) e.push('A data da IA não pode ser antes do D0.');
   if (S.lotes.some(x => x.id !== o.id && x.nome.trim().toLowerCase() === o.nome.toLowerCase())) e.push('Já existe um lote com esse nome.');
   if (e.length) { err.innerHTML = e.map(h).join('<br>'); err.scrollIntoView({block: 'center'}); return; }
@@ -841,10 +846,13 @@ async function regIA(id) {
   const l = porId(id), prev = l.dataIA || addDias(l.d0, S.cfg.diasIA);
   const r = await modal(`<form data-form="ia"><h2>Registrar IA · ${h(curto(l))}</h2><p class="sub">${fN(l.implantadas)} matrizes implantadas em ${fD(l.d0)}</p><div style="height:10px"></div>
     <label class="f"><span>Data da IA</span>${campoData('data', prev)}</label>
-    <label class="f"><span>Qtd. inseminada</span><input type="number" name="qtd" inputmode="numeric" min="0" max="${h(l.implantadas)}" value="${h(l.inseminadas ?? l.implantadas)}"></label>
+    <div class="row2"><label class="f"><span>Qtd. inseminada</span><input type="number" name="qtd" inputmode="numeric" min="0" max="${h(l.implantadas)}" value="${h(l.inseminadas ?? l.implantadas)}"></label>
+    <label class="f"><span>Faltou IA (qtd.)</span><input type="number" name="faltou" inputmode="numeric" min="0" value="${h(l.faltouIA ?? 0)}"></label></div>
+    <p class="help" id="iaConta"></p>
     <div class="err" id="mErr"></div><div class="acts"><button type="button" class="btn" data-modal="0">Cancelar</button><button class="btn pri" type="submit">Salvar IA</button></div></form>`);
   if (!r) return;
-  Dados.salvar([Object.assign({}, l, {dataIA: r.data, inseminadas: r.qtd})]); toast('IA registrada. Taxa de serviço ' + fP(pct(r.qtd, l.implantadas))); render();
+  Dados.salvar([Object.assign({}, l, {dataIA: r.data, inseminadas: r.qtd, faltouIA: r.faltou})]); toast('IA registrada. Taxa de serviço ' + fP(pct(r.qtd, l.implantadas))); render();
+  setTimeout(() => compartilhar([id], 'ia'), 250);
 }
 
 // ---------------- DG (DG1, DG2…) ----------------
@@ -852,11 +860,12 @@ function vDG() {
   const l = porId(S.param); if (!l) return '';
   const j = janelaDG(l), sit = situacaoDG(l);
   if (!l.dg && sit !== 'aberto') return `<div class="card"><h2>${dgNome(l)} fora do prazo</h2><p class="sub">${h(l.nome)}</p><p class="${sit === 'cedo' ? 'help' : 'err'}">${sit === 'cedo' ? `${dgNome(l)} liberado a partir de ${fD(j.ini)} (previsto ${fD(j.prev)}).` : `Prazo encerrado em ${fD(j.fim)}. O administrador pode ampliar a janela do DG em Configurações.`}</p><div class="acts"><button class="btn" data-act="voltar">Voltar</button></div></div>`;
-  const d = l.dg || {data: hoje(), diagnosticadas: l.inseminadas || l.implantadas, prenhas: ''};
+  const d = l.dg || {data: hoje(), diagnosticadas: l.inseminadas || l.implantadas, prenhas: '', faltou: 0};
   return `<form class="card" data-form="dg" novalidate><h2>Diagnóstico de gestação ${rod(l)} (${dgNome(l)})</h2><p class="sub" style="overflow-wrap:anywhere">${h(l.nome)} · ${fN(l.inseminadas)} inseminadas em ${fD(l.dataIA)}</p><div style="height:12px"></div>
     <label class="f"><span>Data do ${dgNome(l)}</span>${campoData('data', d.data)}<small>Permitido de ${txtJanela(j)} (previsto ${fD(j.prev)})</small></label>
     <div class="row2"><label class="f"><span>Matrizes diagnosticadas</span><input type="number" name="diag" id="dgD" inputmode="numeric" min="1" value="${h(d.diagnosticadas)}"></label>
     <label class="f"><span>Matrizes prenhas</span><input type="number" name="pr" id="dgP" inputmode="numeric" min="0" value="${h(d.prenhas)}"></label></div>
+    <div class="row2"><label class="f"><span>Faltou ao ${dgNome(l)} (qtd.)</span><input type="number" name="faltou" id="dgF" inputmode="numeric" min="0" value="${h(d.faltou ?? 0)}" data-ins="${h(l.inseminadas || 0)}"><small>Inseminadas que não vieram ao diagnóstico</small></label><div></div></div>
     <div class="res" id="dgRes"></div>
     <p class="help">Taxa de prenhez ${dgNome(l)} = (prenhas ÷ diagnosticadas) × 100</p>
     <div class="err" id="fErr"></div>
@@ -865,10 +874,14 @@ function vDG() {
 posRender.dg = () => {
   const calc = () => { const d = num($('#dgD').value) || 0, p = num($('#dgP').value) || 0;
     $('#dgRes').innerHTML = `<div class="p"><b>${fN(p)}</b><span>Prenhas</span></div><div class="v"><b>${fN(Math.max(0, d - p))}</b><span>Vazias</span></div><div class="p"><b>${fP(pct(p, d))}</b><span>Taxa de prenhez</span></div><div class="v"><b>${fP(pct(d - p, d))}</b><span>% de vazias</span></div>`; };
-  $('#dgD').addEventListener('input', calc); $('#dgP').addEventListener('input', calc); calc();
+  // ao informar quem faltou, as diagnosticadas se ajustam (inseminadas − faltou), enquanto não forem digitadas à mão
+  let diagManual = !!porId(S.param).dg;
+  $('#dgD').addEventListener('input', () => { diagManual = true; calc(); });
+  $('#dgF').addEventListener('input', () => { const ins = +$('#dgF').dataset.ins, fa = num($('#dgF').value) || 0; if (!diagManual && ins) $('#dgD').value = Math.max(0, ins - fa); calc(); });
+  $('#dgP').addEventListener('input', calc); calc();
 };
 async function salvarDG(f) {
-  const l = porId(S.param), d = num(f.diag.value), p = num(f.pr.value), err = $('#fErr');
+  const l = porId(S.param), d = num(f.diag.value), p = num(f.pr.value), fa = num(f.faltou.value) || 0, err = $('#fErr');
   const e = [];
   const j = janelaDG(l);
   if (!f.data.value) e.push('Informe a data do DG.');
@@ -877,9 +890,11 @@ async function salvarDG(f) {
   if (!(d > 0)) e.push('Informe as matrizes diagnosticadas.');
   if (p == null || p < 0) e.push('Informe as matrizes prenhas.');
   if (d && p > d) e.push('Prenhas não pode ser maior que diagnosticadas.');
+  if (fa < 0) e.push('Faltou ao DG não pode ser negativo.');
   if (e.length) { err.innerHTML = e.join('<br>'); return; }
   if (d > (l.implantadas || 0)) { if (!await confirmar('Conferir números', `Diagnosticadas (${d}) é maior que implantadas (${l.implantadas}). Salvar mesmo assim?`, 'Salvar')) return; }
-  const novo = Object.assign({}, l, {dg: {data: f.data.value, diagnosticadas: d, prenhas: p}});
+  if (l.inseminadas && d + fa > l.inseminadas) { if (!await confirmar('Conferir números', `Diagnosticadas (${d}) + faltou ao DG (${fa}) = ${d + fa}, mais que as ${l.inseminadas} inseminadas. Salvar mesmo assim?`, 'Salvar')) return; }
+  const novo = Object.assign({}, l, {dg: {data: f.data.value, diagnosticadas: d, prenhas: p, faltou: fa}});
   Dados.salvar([novo]); irPara('lote', l.id); setTimeout(() => compartilhar([l.id], 'dg'), 250);
   if (!l.ressinc) toast(`${dgNome(l)} salvo: ${fP(pct(p, d))} de prenhez.`);
   else { const fi = filhoDe(l); toast(fi && fi.implantadas !== d - p ? `${dgNome(l)} corrigido. Confira a quantidade implantada no lote ${curto(fi)}.` : `${dgNome(l)} corrigido.`); }
@@ -1097,11 +1112,11 @@ async function exportarExcel() {
     const abas = {lote: 'Por lote', categoria: 'Por categoria', estacao: 'Estação', ressinc: 'Ressincronizações', ranking: 'Ranking', fazenda: 'Retiros'};
     for (const [k, nm] of Object.entries(abas)) { const r = relatorio(k, lotes); add(nm, [r.cols, ...r.linhas, ...(r.total && r.linhas.length ? [r.total] : [])]); }
     const L = ordenarFamilias(lotes);
-    add('Lotes', [['id', 'nome_lote', 'retiro', 'estacao', 'categoria', 'carimbo', 'protocolo', 'rodada', 'lote_origem', 'quantidade_implantada', 'data_d0', 'data_ia', 'quantidade_inseminada', 'status'],
-      ...L.map(l => [l.id, l.nome, l.fazenda, l.estacao, l.categoria, l.carimbo, l.protocolo, rod(l), l.origemId ? (porId(l.origemId) || {}).nome || '' : '', l.implantadas, fD(l.d0), fD(l.dataIA), l.inseminadas ?? '', ST[status(l)].t])]);
-    add('DG1', [['lote_id', 'lote', 'data_dg1', 'qtd_diagnosticada', 'qtd_prenha', 'qtd_vazia', 'taxa_prenhez_%'], ...L.filter(l => rod(l) === 1 && l.dg).map(l => { const m = met(l); return [l.id, l.nome, fD(l.dg.data), m.diag, m.pr, m.vaz, r1(m.prenhez)]; })]);
+    add('Lotes', [['id', 'nome_lote', 'retiro', 'estacao', 'categoria', 'carimbo', 'protocolo', 'rodada', 'lote_origem', 'quantidade_implantada', 'data_d0', 'data_ia', 'quantidade_inseminada', 'faltou_ia', 'status'],
+      ...L.map(l => [l.id, l.nome, l.fazenda, l.estacao, l.categoria, l.carimbo, l.protocolo, rod(l), l.origemId ? (porId(l.origemId) || {}).nome || '' : '', l.implantadas, fD(l.d0), fD(l.dataIA), l.inseminadas ?? '', l.faltouIA ?? '', ST[status(l)].t])]);
+    add('DG1', [['lote_id', 'lote', 'data_dg1', 'qtd_diagnosticada', 'qtd_prenha', 'qtd_vazia', 'taxa_prenhez_%', 'qtd_faltou'], ...L.filter(l => rod(l) === 1 && l.dg).map(l => { const m = met(l); return [l.id, l.nome, fD(l.dg.data), m.diag, m.pr, m.vaz, r1(m.prenhez), m.faltouDG ?? '']; })]);
     add('Ressincronizacao', [['id', 'lote_origem', 'lote_ressincronizado', 'data_d0', 'qtd_implantada', 'data_ia', 'qtd_inseminada'], ...L.filter(l => rod(l) > 1).map(l => [l.id, (porId(l.origemId) || {}).nome || '', l.nome, fD(l.d0), l.implantadas, fD(l.dataIA), l.inseminadas ?? ''])]);
-    add('DG2', [['lote_ressincronizado', 'rodada', 'data_dg', 'qtd_diagnosticada', 'qtd_prenha', 'qtd_vazia', 'taxa_prenhez_%'], ...L.filter(l => rod(l) > 1 && l.dg).map(l => { const m = met(l); return [l.nome, dgNome(l), fD(l.dg.data), m.diag, m.pr, m.vaz, r1(m.prenhez)]; })]);
+    add('DG2', [['lote_ressincronizado', 'rodada', 'data_dg', 'qtd_diagnosticada', 'qtd_prenha', 'qtd_vazia', 'taxa_prenhez_%', 'qtd_faltou'], ...L.filter(l => rod(l) > 1 && l.dg).map(l => { const m = met(l); return [l.nome, dgNome(l), fD(l.dg.data), m.diag, m.pr, m.vaz, r1(m.prenhez), m.faltouDG ?? '']; })]);
     add('DGFinal', [['lote_id', 'lote', 'data_dg_final', 'qtd_diagnosticada', 'qtd_prenha', 'taxa_prenhez_final_%'], ...L.filter(l => l.dgFinal).map(l => { const m = met(l); return [l.id, l.nome, fD(l.dgFinal.data), m.fd, m.fp, r1(m.final)]; })]);
     const buf = XLSX.write(wb, {bookType: 'xlsx', type: 'array'});
     const ok = await salvarArquivo(nomeArq('xlsx'), new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
@@ -1139,23 +1154,30 @@ async function exportarPDF(todos) {
 }
 
 // ---------------- ENVIO DO RESULTADO (WhatsApp / PDF) ----------------
-const nomeDG = (l, tipo) => tipo === 'dgf' ? 'DG geral' : dgNome(l);
+const nomeDG = (l, tipo) => tipo === 'dgf' ? 'DG geral' : tipo === 'ia' ? 'IATF' : dgNome(l);
+const tituloRes = (l, tipo) => tipo === 'ia' ? 'Resultado da IATF' : `Resultado do ${nomeDG(l, tipo)}`;
+const dataRes = (l, tipo) => tipo === 'dgf' ? l.dgFinal.data : tipo === 'ia' ? l.dataIA : l.dg.data;
+const temRes = (l, tipo) => !!l && (tipo === 'dgf' ? !!l.dgFinal : tipo === 'ia' ? l.inseminadas > 0 : !!l.dg);
 function linhasIndicadores(l, tipo) {
   const m = met(l), fam = familia(raiz(l));
+  if (tipo === 'ia') {
+    return [['Implantadas', fN(m.impl)], ['Inseminadas', fN(m.ins)], ['Faltou IA', fN(m.faltouIA || 0)], ['Taxa de serviço', fP(m.servico)],
+      ['Não inseminadas (outros motivos)', fN(Math.max(0, m.impl - m.ins - (m.faltouIA || 0)))], ['% que faltou', fP(pct(m.faltouIA || 0, m.impl))]];
+  }
   if (tipo === 'dgf') {
     const r = [['Diagnosticadas', fN(m.fd)], ['Prenhas', fN(m.fp)], ['Vazias', fN(m.fd - m.fp)], ['Taxa de prenhez final', fP(m.final)], ['% de vazias', fP(pct(m.fd - m.fp, m.fd))]];
     if (rod(l) === 1) r.push(['Prenhas na IATF (todas as rodadas)', `${fN(fam.prIATF)} de ${fN(fam.expostas)} = ${fP(fam.acumulada)}`]);
     return r;
   }
-  const r = [['Implantadas', fN(m.impl)], ['Inseminadas', fN(m.ins)], ['Taxa de serviço', fP(m.servico)], ['Taxa de concepção', fP(m.concepcao)],
-    ['Diagnosticadas', fN(m.diag)], ['Prenhas', fN(m.pr)], ['Vazias', fN(m.vaz)], [`Taxa de prenhez ${dgNome(l)}`, fP(m.prenhez)], ['% de vazias', fP(m.pVaz)]];
+  const r = [['Implantadas', fN(m.impl)], ['Inseminadas', fN(m.ins)], ['Faltou IA', fN(m.faltouIA || 0)], ['Taxa de serviço', fP(m.servico)], ['Taxa de concepção', fP(m.concepcao)],
+    [`Faltou ao ${dgNome(l)}`, fN(m.faltouDG || 0)], ['Diagnosticadas', fN(m.diag)], ['Prenhas', fN(m.pr)], ['Vazias', fN(m.vaz)], [`Taxa de prenhez ${dgNome(l)}`, fP(m.prenhez)], ['% de vazias', fP(m.pVaz)]];
   if (fam.ch.length > 1) r.push(['Prenhez acumulada do grupo', `${fN(fam.prIATF)} de ${fN(fam.expostas)} = ${fP(fam.acumulada)}`]);
   return r;
 }
 function textoResultado(ids, tipo) {
   const blocos = ids.map(porId).filter(Boolean).map(l => {
-    const dt = tipo === 'dgf' ? l.dgFinal.data : l.dg.data;
-    return [`*${nomeDG(l, tipo)} · ${l.nome}*`, `Retiro: ${nomeFaz(l.fazenda)} · ${l.categoria}${l.estacao ? ' · EM ' + l.estacao : ''}`, `Data do ${nomeDG(l, tipo)}: ${fD(dt)}`, '',
+    const dt = dataRes(l, tipo);
+    return [`*${tituloRes(l, tipo)} · ${l.nome}*`, `Retiro: ${nomeFaz(l.fazenda)} · ${l.categoria}${l.estacao ? ' · EM ' + l.estacao : ''}`, `Data: ${fD(dt)}`, '',
       ...linhasIndicadores(l, tipo).map(([k, v]) => `${k}: *${v}*`)].join('\n');
   });
   return ['*Gestão Reprodutiva IATF*', ...(nomeFazenda() ? [`Fazenda: *${nomeFazenda()}*`] : []), '', blocos.join('\n\n────────\n\n'), '', `Enviado por ${S.user ? S.user.nome : ''} em ${fD(hoje())}`].join('\n');
@@ -1164,11 +1186,11 @@ function textoResultado(ids, tipo) {
 // Por isso a imagem e o PDF são gerados ANTES, assim que a janela abre; o botão só libera quando estão prontos.
 let envio = null;
 function compartilhar(ids, tipo) {
-  const ls_ = ids.map(porId).filter(l => l && (tipo === 'dgf' ? l.dgFinal : l.dg)); if (!ls_.length) return;
+  const ls_ = ids.map(porId).filter(l => temRes(l, tipo)); if (!ls_.length) return;
   const idsOk = ls_.map(l => l.id), meu = envio = {ids: idsOk, tipo, jpg: null, pdf: null, texto: textoResultado(idsOk, tipo)};
   const wa = 'https://wa.me/?text=' + encodeURIComponent(meu.texto);
   const direto = podeCompartilharArquivos();
-  modal(`<h2>Enviar resultado</h2><p class="sub" style="overflow-wrap:anywhere">${ls_.length === 1 ? `${nomeDG(ls_[0], tipo)} · ${h(ls_[0].nome)}` : `${nomeDG(ls_[0], tipo)} · ${ls_.length} lotes`}</p>
+  modal(`<h2>Enviar resultado</h2><p class="sub" style="overflow-wrap:anywhere">${ls_.length === 1 ? `${tituloRes(ls_[0], tipo)} · ${h(ls_[0].nome)}` : `${tituloRes(ls_[0], tipo)} · ${ls_.length} lotes`}</p>
     <div style="display:grid;gap:10px;margin-top:14px"><button class="btn ok block" data-act="jpgLotes" disabled>Preparando imagem…</button>
     <button class="btn pri block" data-act="pdfLotes" disabled>Preparando PDF…</button>
     <a class="btn block" href="${h(wa)}" target="_blank" rel="noopener">Enviar como texto no WhatsApp</a>
@@ -1204,7 +1226,7 @@ async function salvarParaAnexar(files, oque, erro) {
 // Desenha a mesma ficha do PDF numa imagem 1080 px de largura (boa para o WhatsApp)
 function desenharResultado(l, tipo) {
   const W = 1080, P = 56, F = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
-  const m = met(l), fam = familia(raiz(l)), dt = tipo === 'dgf' ? l.dgFinal.data : l.dg.data;
+  const m = met(l), fam = familia(raiz(l)), dt = dataRes(l, tipo);
   const cards = linhasIndicadores(l, tipo).filter(([, v]) => !String(v).includes(' de '));
   const med = document.createElement('canvas').getContext('2d');
   const quebra = (txt, fonte, larg) => { med.font = fonte; const pal = String(txt).split(' '), out = []; let ln = '';
@@ -1220,7 +1242,7 @@ function desenharResultado(l, tipo) {
   if (nomeFazenda()) { const larg = W - 2 * P - x.measureText('Gestão Reprodutiva IATF').width - 40; let tam = 34; x.font = `700 ${tam}px ${F}`;
     while (x.measureText(nomeFazenda()).width > larg && tam > 20) { tam -= 2; x.font = `700 ${tam}px ${F}`; }
     x.textAlign = 'right'; x.fillText(nomeFazenda(), W - P, 66, larg); x.textAlign = 'left'; }
-  x.font = `400 28px ${F}`; x.fillText(`Resultado do ${nomeDG(l, tipo)} · ${fD(dt)}`, P, 116);
+  x.font = `400 28px ${F}`; x.fillText(`${tituloRes(l, tipo)} · ${fD(dt)}`, P, 116);
   x.textAlign = 'right'; x.fillText(`EM ${l.estacao || ''}`, W - P, 116); x.textAlign = 'left';
   x.fillStyle = '#14172B'; x.font = fTit; tit.forEach((t, i) => x.fillText(t, P, yTit + i * 60));
   x.fillStyle = '#5A5F78'; x.font = `400 28px ${F}`;
@@ -1247,7 +1269,7 @@ function desenharResultado(l, tipo) {
     cel.forEach((t, i) => escreve(t, i, ry + 40)); });
   x.textAlign = 'left';
   let yb = yT + 52 + fam.ch.length * 62 + 52; x.fillStyle = '#14172B'; x.font = `600 28px ${F}`;
-  x.fillText(`Prenhez acumulada na IATF: ${fN(fam.prIATF)} de ${fN(fam.expostas)} expostas = ${fP(fam.acumulada)}`, P, yb);
+  if (tipo !== 'ia') x.fillText(`Prenhez acumulada na IATF: ${fN(fam.prIATF)} de ${fN(fam.expostas)} expostas = ${fP(fam.acumulada)}`, P, yb);
   if (fam.fd) { yb += 40; x.fillText(`DG geral: ${fN(fam.fp)} de ${fN(fam.fd)} diagnosticadas = ${fP(fam.final)}`, P, yb); }
   x.fillStyle = '#8A8FA6'; x.font = `400 22px ${F}`; x.fillText(`Gerado em ${fD(hoje())}${S.user && S.user.nome ? ' por ' + S.user.nome : ''}`, P, H - 30);
   return c;
@@ -1265,9 +1287,9 @@ async function gerarPdf(ids, tipo) {
     const {jsPDF} = window.jspdf, doc = new jsPDF({unit: 'mm', format: 'a4'}), W = doc.internal.pageSize.getWidth(), sem = x => String(x).replace(/—/g, '-');
     ids.map(porId).filter(Boolean).forEach((l, i) => {
       if (i) doc.addPage();
-      const m = met(l), fam = familia(raiz(l)), dt = tipo === 'dgf' ? l.dgFinal.data : l.dg.data;
+      const m = met(l), fam = familia(raiz(l)), dt = dataRes(l, tipo);
       doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 22, 'F'); doc.setTextColor(255); doc.setFontSize(15); doc.text('Gestão Reprodutiva IATF', 14, 10); if (nomeFazenda()) { doc.setFontSize(12); doc.text(nomeFazenda(), W - 14, 10, {align: 'right'}); }
-      doc.setFontSize(10); doc.text(`Resultado do ${nomeDG(l, tipo)} · ${fD(dt)}`, 14, 17); doc.text('Gerado em ' + fD(hoje()), W - 14, 17, {align: 'right'});
+      doc.setFontSize(10); doc.text(`${tituloRes(l, tipo)} · ${fD(dt)}`, 14, 17); doc.text('Gerado em ' + fD(hoje()), W - 14, 17, {align: 'right'});
       doc.setTextColor(20); doc.setFontSize(15); const tl = doc.splitTextToSize(l.nome, W - 28); doc.text(tl, 14, 33);
       let y = 33 + tl.length * 6.5; doc.setFontSize(10); doc.setTextColor(90);
       doc.text(sem(`Retiro: ${nomeFaz(l.fazenda)}   Categoria: ${l.categoria}   Estação: ${l.estacao || '—'}   Protocolo: ${l.protocolo || '—'}`), 14, y);
@@ -1285,7 +1307,7 @@ async function gerarPdf(ids, tipo) {
         styles: {fontSize: 8.5, cellPadding: 1.8}, headStyles: {fillColor: [0, 0, 60]}, columnStyles: {1: {cellWidth: 52}},
         didParseCell: d => { if (d.section === 'body' && fam.ch[d.row.index] && fam.ch[d.row.index].id === l.id) d.cell.styles.fontStyle = 'bold'; }});
       y = doc.lastAutoTable.finalY + 7; doc.setFontSize(10); doc.setTextColor(40);
-      doc.text(sem(`Prenhez acumulada na IATF: ${fN(fam.prIATF)} prenhas de ${fN(fam.expostas)} expostas = ${fP(fam.acumulada)}`), 14, y);
+      if (tipo !== 'ia') doc.text(sem(`Prenhez acumulada na IATF: ${fN(fam.prIATF)} prenhas de ${fN(fam.expostas)} expostas = ${fP(fam.acumulada)}`), 14, y);
       if (fam.fd) doc.text(sem(`DG geral: ${fN(fam.fp)} prenhas de ${fN(fam.fd)} diagnosticadas = ${fP(fam.final)}`), 14, y + 6);
       doc.setFontSize(8); doc.setTextColor(120); doc.text('Taxa de serviço = inseminadas ÷ implantadas · Concepção = prenhas ÷ inseminadas · Prenhez = prenhas ÷ diagnosticadas', 14, 287);
     });
@@ -1330,7 +1352,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.6.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.7.0</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
@@ -1495,13 +1517,14 @@ const nulo = v => v === '' || v === undefined ? null : v;
 const paraLinha = l => ({
   id: l.id, nome: l.nome, fazenda: nulo(l.fazenda), categoria: l.categoria, estacao: nulo(l.estacao), carimbo: nulo(l.carimbo), protocolo: nulo(l.protocolo),
   rodada: rod(l), origem_id: l.origemId || null, implantadas: l.implantadas, d0: nulo(l.d0), data_ia: nulo(l.dataIA), inseminadas: l.inseminadas ?? null,
+  faltou_ia: l.faltouIA ?? null, dg_faltou: l.dg ? (l.dg.faltou ?? null) : null,
   dg_data: l.dg ? nulo(l.dg.data) : null, dg_diagnosticadas: l.dg ? l.dg.diagnosticadas : null, dg_prenhas: l.dg ? l.dg.prenhas : null, ressinc: l.ressinc || null,
   dgf_data: l.dgFinal ? nulo(l.dgFinal.data) : null, dgf_diagnosticadas: l.dgFinal ? l.dgFinal.diagnosticadas : null, dgf_prenhas: l.dgFinal ? l.dgFinal.prenhas : null,
   criado_em: l.criadoEm || null, atualizado_em: l.atualizadoEm || agora(), criado_por: l.criadoPor || null});
 const deLinha = r => ({
   id: r.id, nome: r.nome, fazenda: r.fazenda || '', categoria: r.categoria, estacao: r.estacao || '', carimbo: r.carimbo || '', protocolo: r.protocolo || '',
   rodada: r.rodada || 1, origemId: r.origem_id || null, implantadas: r.implantadas, d0: r.d0 || '', dataIA: r.data_ia || '', inseminadas: r.inseminadas,
-  dg: r.dg_prenhas != null ? {data: r.dg_data, diagnosticadas: r.dg_diagnosticadas, prenhas: r.dg_prenhas} : null, ressinc: r.ressinc || null,
+  faltouIA: r.faltou_ia ?? null, dg: r.dg_prenhas != null ? {data: r.dg_data, diagnosticadas: r.dg_diagnosticadas, prenhas: r.dg_prenhas, faltou: r.dg_faltou ?? null} : null, ressinc: r.ressinc || null,
   dgFinal: r.dgf_prenhas != null ? {data: r.dgf_data, diagnosticadas: r.dgf_diagnosticadas, prenhas: r.dgf_prenhas} : null,
   criadoEm: r.criado_em, atualizadoEm: r.atualizado_em, criadoPor: r.criado_por});
 const fila = () => ls.get(K_FILA, []);
@@ -1696,9 +1719,10 @@ document.addEventListener('submit', e => {
   else if (k === 'usu') salvarUsuario(f);
   else if (k === 'senhaProv') { if ((f.senha.value || '').length < 6) { $('#mErr').textContent = 'Mínimo 6 caracteres.'; return; } fecharModal({senha: f.senha.value}); }
   else if (k === 'senha') { if ((f.senha.value || '').length < 6) { $('#mErr').textContent = 'Mínimo 6 caracteres.'; return; } if (f.senha.value !== f.conf.value) { $('#mErr').textContent = 'As duas senhas não são iguais.'; return; } fecharModal({senha: f.senha.value}); }
-  else if (k === 'ia') { const d = f.data.value, q = num(f.qtd.value), max = +f.qtd.max, er = $('#mErr');
+  else if (k === 'ia') { const d = f.data.value, q = num(f.qtd.value), fa = num(f.faltou.value) || 0, max = +f.qtd.max, er = $('#mErr');
     if (!d || q == null || q < 0) { er.textContent = 'Informe data e quantidade.'; return; } if (q > max) { er.textContent = 'Inseminadas não pode passar de ' + max + '.'; return; }
-    fecharModal({data: d, qtd: q}); }
+    if (fa < 0 || q + fa > max) { er.textContent = `Inseminadas + faltou IA (${q + fa}) não pode passar das ${max} implantadas.`; return; }
+    fecharModal({data: d, qtd: q, faltou: fa}); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
@@ -1719,6 +1743,9 @@ document.addEventListener('input', e => {
   if (hid.value !== iso && (iso || !v)) { hid.value = iso; w.querySelector('.dt-nat').value = iso; disparar(hid); }
   else if (!iso) hid.value = '';
 });
+document.addEventListener('input', e => { const f = e.target.form; if (!f || f.dataset.form !== 'ia') return;
+  const q = num(f.qtd.value) || 0, fa = num(f.faltou.value) || 0, max = +f.qtd.max, o = $('#iaConta');
+  if (o) o.textContent = `Implantadas ${max} · inseminadas ${q} · faltou IA ${fa} · outras não inseminadas ${Math.max(0, max - q - fa)} · taxa de serviço ${fP(pct(q, max))}`; });
 document.addEventListener('click', e => { const n = e.target.closest && e.target.closest('.dt-nat'); if (n && n.showPicker) try { n.showPicker(); } catch (x) {} });
 document.addEventListener('input', e => { if (e.target.id === 'busca') { S.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) {} } });
 $('#btVoltar').addEventListener('click', voltar);
