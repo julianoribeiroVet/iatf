@@ -149,6 +149,12 @@ textarea{min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:
 .res span{font-size:12.5px;color:var(--ink2)}
 .res .p b{color:var(--ok)}.res .v b{color:var(--ink2)}
 .err{color:var(--bad);font-size:14px;margin:6px 0}
+.dt{position:relative;display:block}
+.dt .dt-txt{padding-right:54px;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+.dt-txt.inval{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.dt-ic{position:absolute;right:3px;top:3px;bottom:3px;width:46px;display:flex;align-items:center;justify-content:center;color:var(--ink2);border-radius:10px;overflow:hidden}
+.dt-ic svg{width:22px;height:22px;pointer-events:none}
+.dt input.dt-nat{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}
 .ask{background:var(--acao);color:#fff;border-radius:16px;padding:18px;margin-bottom:14px}
 .ask h2{font-size:19px}.ask p{margin:6px 0 12px;opacity:.9}
 .ask .btn{background:#fff;color:var(--acao);border:0;flex:1}
@@ -249,6 +255,19 @@ const addDias = (s, n) => { const d = toD(s); d.setDate(d.getDate() + n); return
 const difDias = (a, b) => Math.round((toD(a) - toD(b)) / 86400000);
 const fD = s => s ? s.split('-').reverse().join('/') : '—';
 const fDc = s => s ? s.slice(8,10) + '/' + s.slice(5,7) : '—';
+// ---- campo de data no formato dd/mm/aa (o campo nativo mostra "7 de dez. de 2026" em alguns celulares)
+const isoParaCurta = s => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(2, 4)}` : '';
+function curtaParaIso(t) {
+  const m = (t || '').match(/^(\d{2})\/(\d{2})\/(\d{2})$/); if (!m) return '';
+  const y = 2000 + +m[3], d = new Date(y, +m[2] - 1, +m[1]);
+  return d.getFullYear() === y && d.getMonth() === +m[2] - 1 && d.getDate() === +m[1] ? fromD(d) : '';
+}
+const ICO_CAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+function campoData(nome, valor, extra = '') {
+  return `<span class="dt"><input type="text" class="dt-txt" inputmode="numeric" placeholder="dd/mm/aa" maxlength="8" autocomplete="off" value="${h(isoParaCurta(valor))}"><span class="dt-ic" title="Escolher no calendário">${ICO_CAL}<input type="date" class="dt-nat" tabindex="-1" aria-label="Escolher no calendário" value="${h(valor || '')}"></span><input type="hidden"${nome ? ` name="${nome}"` : ''} value="${h(valor || '')}" ${extra}></span>`;
+}
+function setData(hid, iso) { hid.value = iso || ''; const w = hid.closest('.dt'); w.querySelector('.dt-txt').value = isoParaCurta(iso); w.querySelector('.dt-nat').value = iso || ''; w.querySelector('.dt-txt').classList.remove('inval'); }
+const disparar = el => { el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); };
 const pct = (a, b) => b > 0 ? a / b * 100 : null;
 const fP = v => v == null || isNaN(v) ? '—' : v.toFixed(1).replace('.', ',') + '%';
 const fN = v => v == null || v === '' || isNaN(v) ? '—' : Number(v).toLocaleString('pt-BR');
@@ -738,10 +757,10 @@ function vLoteForm() {
     <div class="row2"><label class="f"><span>Carimbo</span><input type="text" name="carimbo" value="${h(v.carimbo)}" placeholder="Cr10"></label>
       <label class="f"><span>Protocolo</span><input type="text" name="protocolo" list="dlProt" value="${h(v.protocolo)}" placeholder="P4 + BE 8 dias"><datalist id="dlProt">${S.cfg.protocolos.map(p => `<option value="${h(p)}">`).join('')}</datalist></label></div>`}
     ${rs ? `<label class="f"><span>Protocolo da ressincronização</span><input type="text" name="protocolo" list="dlProt2" value="${h(v.protocolo)}"><datalist id="dlProt2">${S.cfg.protocolos.map(p => `<option value="${h(p)}">`).join('')}</datalist></label>` : ''}
-    <div class="row2"><label class="f"><span>${rs ? 'Data D0 ressincronização' : 'Data D0'} <em>*</em></span><input type="date" name="d0" id="fD0" value="${h(v.d0)}"></label>
-      <label class="f"><span>Quantidade implantada <em>*</em></span><input type="number" name="implantadas" inputmode="numeric" min="1" value="${h(v.implantadas)}">${rs && orig && orig.dg ? `<small>Vazias no ${dgNome(orig)}: ${fN(met(orig).vaz)}</small>` : ''}</label></div>
-    <div class="row2"><label class="f"><span>${rs ? 'Data IA ressincronização' : 'Data da inseminação (IA)'}</span><input type="date" name="dataIA" id="fIA" value="${h(v.dataIA)}"><small>Padrão: D0 + ${S.cfg.diasIA} dias</small></label>
-      <label class="f"><span>Quantidade inseminada</span><input type="number" name="inseminadas" inputmode="numeric" min="0" value="${h(v.inseminadas)}"><small>Preencha no dia da IA</small></label></div>
+    <div class="row2"><label class="f"><span>${rs ? 'D0 ressinc.' : 'Data D0'} <em>*</em></span>${campoData('d0', v.d0, 'id="fD0"')}</label>
+      <label class="f"><span>Qtd. implantada <em>*</em></span><input type="number" name="implantadas" inputmode="numeric" min="1" value="${h(v.implantadas)}">${rs && orig && orig.dg ? `<small>Vazias no ${dgNome(orig)}: ${fN(met(orig).vaz)}</small>` : ''}</label></div>
+    <div class="row2"><label class="f"><span>${rs ? 'Data IA ressinc.' : 'Data da IA'}</span>${campoData('dataIA', v.dataIA, 'id="fIA"')}<small>Padrão: D0 + ${S.cfg.diasIA} dias</small></label>
+      <label class="f"><span>Qtd. inseminada</span><input type="number" name="inseminadas" inputmode="numeric" min="0" value="${h(v.inseminadas)}"><small>Preencha no dia da IA</small></label></div>
     <div class="err" id="fErr"></div>
     <div class="acts"><button type="button" class="btn" data-act="voltar">Cancelar</button><button class="btn pri" type="submit">${novo ? 'Cadastrar lote' : 'Salvar'}</button></div>
   </form>`;
@@ -750,7 +769,7 @@ posRender.loteForm = () => {
   const n = $('#fNome'), d0 = $('#fD0'), ia = $('#fIA');
   let iaManual = !!(S.param && porId(S.param) && porId(S.param).dataIA && porId(S.param).d0 && difDias(porId(S.param).dataIA, porId(S.param).d0) !== S.cfg.diasIA);
   ia.addEventListener('input', () => iaManual = true);
-  d0.addEventListener('input', () => { if (!iaManual && d0.value) ia.value = addDias(d0.value, S.cfg.diasIA); });
+  d0.addEventListener('input', () => { if (!iaManual && d0.value) setData(ia, addDias(d0.value, S.cfg.diasIA)); });
   if (!S.param) n.addEventListener('input', () => {
     const r = analisarNome(n.value), f = n.form;
     if (r.fazenda) f.fazenda.value = r.fazenda; if (r.carimbo) f.carimbo.value = r.carimbo; if (r.estacao) f.estacao.value = r.estacao;
@@ -782,8 +801,8 @@ function salvarLoteForm(f) {
 async function regIA(id) {
   const l = porId(id), prev = l.dataIA || addDias(l.d0, S.cfg.diasIA);
   const r = await modal(`<form data-form="ia"><h2>Registrar IA · ${h(curto(l))}</h2><p class="sub">${fN(l.implantadas)} matrizes implantadas em ${fD(l.d0)}</p><div style="height:10px"></div>
-    <label class="f"><span>Data da IA</span><input type="date" name="data" value="${h(prev)}"></label>
-    <label class="f"><span>Quantidade inseminada</span><input type="number" name="qtd" inputmode="numeric" min="0" max="${h(l.implantadas)}" value="${h(l.inseminadas ?? l.implantadas)}"></label>
+    <label class="f"><span>Data da IA</span>${campoData('data', prev)}</label>
+    <label class="f"><span>Qtd. inseminada</span><input type="number" name="qtd" inputmode="numeric" min="0" max="${h(l.implantadas)}" value="${h(l.inseminadas ?? l.implantadas)}"></label>
     <div class="err" id="mErr"></div><div class="acts"><button type="button" class="btn" data-modal="0">Cancelar</button><button class="btn pri" type="submit">Salvar IA</button></div></form>`);
   if (!r) return;
   Dados.salvar([Object.assign({}, l, {dataIA: r.data, inseminadas: r.qtd})]); toast('IA registrada. Taxa de serviço ' + fP(pct(r.qtd, l.implantadas))); render();
@@ -794,7 +813,7 @@ function vDG() {
   const l = porId(S.param); if (!l) return '';
   const d = l.dg || {data: hoje(), diagnosticadas: l.inseminadas || l.implantadas, prenhas: ''};
   return `<form class="card" data-form="dg" novalidate><h2>Diagnóstico de gestação ${rod(l)} (${dgNome(l)})</h2><p class="sub" style="overflow-wrap:anywhere">${h(l.nome)} · ${fN(l.inseminadas)} inseminadas em ${fD(l.dataIA)}</p><div style="height:12px"></div>
-    <label class="f"><span>Data do ${dgNome(l)}</span><input type="date" name="data" value="${h(d.data)}"><small>${l.dataIA ? difDias(d.data, l.dataIA) + ' dias após a IA' : ''}</small></label>
+    <label class="f"><span>Data do ${dgNome(l)}</span>${campoData('data', d.data)}<small>${l.dataIA ? difDias(d.data, l.dataIA) + ' dias após a IA' : ''}</small></label>
     <div class="row2"><label class="f"><span>Matrizes diagnosticadas</span><input type="number" name="diag" id="dgD" inputmode="numeric" min="1" value="${h(d.diagnosticadas)}"></label>
     <label class="f"><span>Matrizes prenhas</span><input type="number" name="pr" id="dgP" inputmode="numeric" min="0" value="${h(d.prenhas)}"></label></div>
     <div class="res" id="dgRes"></div>
@@ -879,7 +898,7 @@ function vDGFinal() {
   cand = ordenarFamilias(cand);
   const dt = (cand.map(l => l.dgFinal && l.dgFinal.data).find(Boolean)) || hoje();
   return `<form data-form="dgfinal" novalidate><div class="card"><h2>Diagnóstico final</h2><p class="sub">Marque os lotes, informe diagnosticadas e prenhas. Normalmente feito no lote original, com todas as matrizes do grupo (IATF, ressincronização e repasse).</p><div style="height:10px"></div>
-    <label class="f"><span>Data do DG final</span><input type="date" name="data" value="${h(dt)}"></label>
+    <label class="f"><span>Data do DG final</span>${campoData('data', dt)}</label>
     <label class="check"><input type="checkbox" id="dgfTodos" ${todos ? 'checked' : ''}> Mostrar todos os lotes</label></div>
     ${cand.length ? cand.map(l => { const fam = rod(l) === 1 ? familia(l) : null, on = !!l.dgFinal || l.id === sel;
       return `<div class="dgf ${on ? 'on' : ''}" data-row="${h(l.id)}"><label class="check"><input type="checkbox" name="sel" value="${h(l.id)}" ${on ? 'checked' : ''}><b style="overflow-wrap:anywhere">${h(l.nome)}</b></label>
@@ -984,7 +1003,7 @@ function vRelatorios() {
     <label class="f"><span>Estação de monta</span><select data-fr="estacao">${opts(estacoes(), f.estacao, 'Todas')}</select></label></div>
     <div class="row2"><label class="f"><span>Categoria</span><select data-fr="categoria">${opts(CATS, f.categoria, 'Todas')}</select></label>
     <label class="f"><span>Lote</span><select data-fr="lote">${opts(ordenarFamilias(raizes(S.lotes)).map(l => ({v: l.id, t: curto(l)})), f.lote, 'Todos')}</select></label></div>
-    <div class="row2"><label class="f"><span>Período (D0) de</span><input type="date" data-fr="de" value="${h(f.de)}"></label><label class="f"><span>até</span><input type="date" data-fr="ate" value="${h(f.ate)}"></label></div>
+    <div class="row2"><label class="f"><span>Período (D0) de</span>${campoData('', f.de, 'data-fr="de"')}</label><label class="f"><span>até</span>${campoData('', f.ate, 'data-fr="ate"')}</label></div>
     <button class="btn" data-act="limparFiltros">Limpar filtros</button></div>
   <div class="card"><h2>Indicadores gerais</h2><p class="sub">${h(descFiltro(f))}</p>
     <div class="res" style="margin-top:10px"><div><b>${fP(a.servico)}</b><span>Taxa de serviço<br>(inseminadas ÷ implantadas)</span></div><div><b>${fP(a.concepcao)}</b><span>Taxa de concepção<br>(prenhas ÷ inseminadas)</span></div>
@@ -1101,7 +1120,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.1.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.1.1</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
@@ -1372,6 +1391,7 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.classList && t.classList.contains('dt-nat')) { const hid = t.closest('.dt').querySelector('input[type=hidden]'); setData(hid, t.value); disparar(hid); return; }
   if (t.id === 'fIniEst') { S.fIni.estacao = t.value; render(); }
   if (t.id === 'fIniFaz') { S.fIni.fazenda = t.value; render(); }
   if (t.dataset.fr) { S.fRel[t.dataset.fr] = t.value; render(); }
@@ -1381,6 +1401,17 @@ document.addEventListener('change', e => {
       if (error || !data || !data.length) toast('Não foi possível atualizar: ' + (error ? error.message : 'sem permissão')); else { toast('Usuário atualizado.'); carregarUsuarios(); } });
   }
 });
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.classList || !t.classList.contains('dt-txt')) return;
+  const n = t.value.replace(/\D/g, '').slice(0, 6);
+  const v = n.length > 4 ? `${n.slice(0, 2)}/${n.slice(2, 4)}/${n.slice(4)}` : n.length > 2 ? `${n.slice(0, 2)}/${n.slice(2)}` : n;
+  if (t.value !== v) t.value = v;
+  const w = t.closest('.dt'), hid = w.querySelector('input[type=hidden]'), iso = v.length === 8 ? curtaParaIso(v) : '';
+  t.classList.toggle('inval', v.length === 8 && !iso);
+  if (hid.value !== iso && (iso || !v)) { hid.value = iso; w.querySelector('.dt-nat').value = iso; disparar(hid); }
+  else if (!iso) hid.value = '';
+});
+document.addEventListener('click', e => { const n = e.target.closest && e.target.closest('.dt-nat'); if (n && n.showPicker) try { n.showPicker(); } catch (x) {} });
 document.addEventListener('input', e => { if (e.target.id === 'busca') { S.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) {} } });
 $('#btVoltar').addEventListener('click', voltar);
 

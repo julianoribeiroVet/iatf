@@ -149,6 +149,12 @@ textarea{min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:
 .res span{font-size:12.5px;color:var(--ink2)}
 .res .p b{color:var(--ok)}.res .v b{color:var(--ink2)}
 .err{color:var(--bad);font-size:14px;margin:6px 0}
+.dt{position:relative;display:block}
+.dt .dt-txt{padding-right:54px;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+.dt-txt.inval{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.dt-ic{position:absolute;right:3px;top:3px;bottom:3px;width:46px;display:flex;align-items:center;justify-content:center;color:var(--ink2);border-radius:10px;overflow:hidden}
+.dt-ic svg{width:22px;height:22px;pointer-events:none}
+.dt input.dt-nat{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}
 .ask{background:var(--acao);color:#fff;border-radius:16px;padding:18px;margin-bottom:14px}
 .ask h2{font-size:19px}.ask p{margin:6px 0 12px;opacity:.9}
 .ask .btn{background:#fff;color:var(--acao);border:0;flex:1}

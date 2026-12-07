@@ -1,6 +1,6 @@
 // Service worker — deixa o app abrir sem internet.
 // Ao publicar uma versão nova, aumente o número abaixo para os celulares baixarem a atualização.
-const VERSAO = 'giatf-v1.1.0';
+const VERSAO = 'giatf-v1.1.1';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './supabase-config.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-64.png',
