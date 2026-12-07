@@ -307,7 +307,7 @@ function vInicio() {
   const emRess = ls_.filter(l => rod(l) > 1 && ATIVOS.includes(status(l))).length;
   const E = a.expostas || 1;
   const fun = [
-    ['Matrizes expostas (implantadas na IATF inicial)', a.expostas, 'var(--pri)'],
+    ['Matrizes expostas (implantadas na IATF inicial)', a.expostas, 'var(--acao)'],
     ['Inseminadas na IATF inicial', a.insR1, 'var(--pri2)'],
     ['Prenhas da IATF inicial (DG1)', a.prR1, 'var(--ok)'],
     ['Prenhas acumuladas na IATF (DG1 + ressinc.)', a.pr, 'var(--ress)']
@@ -813,12 +813,12 @@ async function exportarPDF(todos) {
     await carregar('vendor/jspdf.umd.min.js'); await carregar('vendor/jspdf.plugin.autotable.min.js');
     const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4'});
     const lotes = filtrar(S.fRel), a = agreg(lotes), W = doc.internal.pageSize.getWidth();
-    const cab = () => { doc.setFillColor(29, 75, 50); doc.rect(0, 0, W, 18, 'F'); doc.setTextColor(255); doc.setFontSize(14); doc.text('Gestão Reprodutiva IATF', 12, 11.5);
+    const cab = () => { doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 18, 'F'); doc.setTextColor(255); doc.setFontSize(14); doc.text('Gestão Reprodutiva IATF', 12, 11.5);
       doc.setFontSize(9); doc.text('Gerado em ' + fD(hoje()), W - 12, 11.5, {align: 'right'}); doc.setTextColor(20); };
     cab(); doc.setFontSize(10); doc.text(descFiltro(S.fRel), 12, 26);
     doc.autoTable({startY: 30, head: [['Taxa de serviço', 'Taxa de concepção', 'Taxa de prenhez', 'Taxa acumulada', 'Expostas', 'Inseminações', 'Prenhas', 'DG final']],
       body: [[fP(a.servico), fP(a.concepcao), fP(a.prenhez), fP(a.acumulada), fN(a.expostas), fN(a.insTot), fN(a.pr), fP(a.final)].map(x => x.replace('—', '-'))],
-      styles: {fontSize: 11, halign: 'center'}, headStyles: {fillColor: [47, 110, 72]}, margin: {left: 12, right: 12}});
+      styles: {fontSize: 11, halign: 'center'}, headStyles: {fillColor: [42, 58, 168]}, margin: {left: 12, right: 12}});
     const tipos = todos ? Object.keys(RELS) : [S.relTipo];
     for (const t of tipos) {
       const r = relatorio(t, lotes); let y = doc.lastAutoTable.finalY + 10;
@@ -826,7 +826,7 @@ async function exportarPDF(todos) {
       doc.setFontSize(12); doc.text(r.titulo, 12, y);
       const fmt = (c, i) => (typeof c === 'number' && r.cols[i].includes('%') ? fP(c) : typeof c === 'number' ? fN(c) : String(c ?? '')).replace('—', '-');
       doc.autoTable({startY: y + 3, head: [r.cols], body: [...r.linhas, ...(r.total && r.linhas.length ? [r.total] : [])].map(l => l.map(fmt)),
-        styles: {fontSize: r.cols.length > 14 ? 6.5 : 8, cellPadding: 1.5}, headStyles: {fillColor: [29, 75, 50], fontSize: r.cols.length > 14 ? 6.5 : 8},
+        styles: {fontSize: r.cols.length > 14 ? 6.5 : 8, cellPadding: 1.5}, headStyles: {fillColor: [0, 0, 60], fontSize: r.cols.length > 14 ? 6.5 : 8},
         columnStyles: {0: {cellWidth: r.cols.length > 12 ? 38 : 'auto'}}, margin: {left: 12, right: 12, top: 24}, didDrawPage: () => cab(),
         didParseCell: d => { if (d.section === 'body' && r.total && d.row.index === r.linhas.length) d.cell.styles.fontStyle = 'bold'; }});
     }
@@ -868,7 +868,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.0.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.1.0</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
