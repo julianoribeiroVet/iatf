@@ -1151,15 +1151,46 @@ function textoResultado(ids, tipo) {
   });
   return ['*Gestão Reprodutiva IATF*', ...(nomeFazenda() ? [`Fazenda: *${nomeFazenda()}*`] : []), '', blocos.join('\n\n────────\n\n'), '', `Enviado por ${S.user ? S.user.nome : ''} em ${fD(hoje())}`].join('\n');
 }
+// O envio precisa chamar navigator.share() no mesmo instante do toque (o iPhone e o Chrome exigem).
+// Por isso a imagem e o PDF são gerados ANTES, assim que a janela abre; o botão só libera quando estão prontos.
+let envio = null;
 function compartilhar(ids, tipo) {
   const ls_ = ids.map(porId).filter(l => l && (tipo === 'dgf' ? l.dgFinal : l.dg)); if (!ls_.length) return;
-  carregar('vendor/jspdf.umd.min.js').then(() => carregar('vendor/jspdf.plugin.autotable.min.js')).catch(() => {});
-  const wa = 'https://wa.me/?text=' + encodeURIComponent(textoResultado(ls_.map(l => l.id), tipo));
+  const idsOk = ls_.map(l => l.id), meu = envio = {ids: idsOk, tipo, jpg: null, pdf: null, texto: textoResultado(idsOk, tipo)};
+  const wa = 'https://wa.me/?text=' + encodeURIComponent(meu.texto);
+  const direto = podeCompartilharArquivos();
   modal(`<h2>Enviar resultado</h2><p class="sub" style="overflow-wrap:anywhere">${ls_.length === 1 ? `${nomeDG(ls_[0], tipo)} · ${h(ls_[0].nome)}` : `${nomeDG(ls_[0], tipo)} · ${ls_.length} lotes`}</p>
-    <div style="display:grid;gap:10px;margin-top:14px"><button class="btn ok block" data-act="jpgLotes" data-ids="${h(ls_.map(l => l.id).join(','))}" data-tipo="${tipo}">Imagem (JPG) no WhatsApp</button>
-    <button class="btn pri block" data-act="pdfLotes" data-ids="${h(ls_.map(l => l.id).join(','))}" data-tipo="${tipo}">PDF com os indicadores</button>
+    <div style="display:grid;gap:10px;margin-top:14px"><button class="btn ok block" data-act="jpgLotes" disabled>Preparando imagem…</button>
+    <button class="btn pri block" data-act="pdfLotes" disabled>Preparando PDF…</button>
     <a class="btn block" href="${h(wa)}" target="_blank" rel="noopener">Enviar como texto no WhatsApp</a>
-    <button class="btn block" data-modal="0">Agora não</button></div><p class="help" id="pdfMsg">No celular, a imagem e o PDF abrem a tela de compartilhar: escolha o WhatsApp e o contato ou grupo. No computador, o arquivo é baixado.</p>`);
+    <button class="btn block" data-modal="0">Agora não</button></div>
+    <p class="help" id="pdfMsg">${direto ? 'Ao tocar, abre a tela de compartilhar do celular: escolha o WhatsApp e depois o contato ou grupo.'
+      : NO_ARTEFATO ? 'Nesta visualização dentro do Claude o celular não deixa abrir o WhatsApp com anexo: o arquivo será salvo. No app instalado (endereço do GitHub) o WhatsApp abre direto.'
+      : 'Este navegador não abre o WhatsApp com anexo: o arquivo será salvo para você anexar.'}</p>
+    <p id="waDepois" hidden><a class="btn block" href="https://wa.me/" target="_blank" rel="noopener">Abrir o WhatsApp</a></p>`);
+  const pronto = (act, rot) => { if (envio !== meu) return; const b = document.querySelector(`#sheet [data-act=${act}]`); if (b) { b.disabled = false; b.textContent = rot; } };
+  gerarJpg(idsOk, tipo).then(f => { meu.jpg = f; pronto('jpgLotes', 'Imagem (JPG) no WhatsApp'); }).catch(e => { const m = $('#pdfMsg'); if (m) m.textContent = 'Erro ao gerar a imagem: ' + e.message; });
+  gerarPdf(idsOk, tipo).then(f => { meu.pdf = f; pronto('pdfLotes', 'PDF com os indicadores'); }).catch(e => { const m = $('#pdfMsg'); if (m) m.textContent = 'Erro ao gerar o PDF: ' + e.message; });
+}
+function podeCompartilharArquivos() {
+  try { return !NO_ARTEFATO && !!navigator.canShare && navigator.canShare({files: [new File(['x'], 'teste.jpg', {type: 'image/jpeg'})]}); } catch (e) { return false; }
+}
+// Chamada direto do toque, sem nenhum await antes do navigator.share()
+function enviarArquivos(files, oque) {
+  const msg = $('#pdfMsg'); if (!files || !files.length) return;
+  let ok = false; try { ok = !NO_ARTEFATO && !!navigator.canShare && navigator.canShare({files}); } catch (e) {}
+  if (ok) {
+    navigator.share({files}).then(() => { if (msg) msg.textContent = `${oque === 'PDF' ? 'PDF compartilhado' : 'Imagem compartilhada'}. Para mandar de novo, toque outra vez.`; })
+      .catch(e => { if (e && e.name === 'AbortError') { if (msg) msg.textContent = 'Envio cancelado.'; } else salvarParaAnexar(files, oque, e); });
+    return;
+  }
+  salvarParaAnexar(files, oque);
+}
+async function salvarParaAnexar(files, oque, erro) {
+  const msg = $('#pdfMsg');
+  let ok = true; for (const f of files) ok = (await salvarArquivo(f.name, f)) && ok;
+  if (msg) msg.textContent = !ok ? 'Download cancelado.' : `${oque === 'PDF' ? 'O PDF foi salvo' : (files.length > 1 ? 'As imagens foram salvas' : 'A imagem foi salva')} no aparelho${erro ? ' (o celular não permitiu compartilhar direto)' : ''}. Abra o WhatsApp e anexe.`;
+  const w = $('#waDepois'); if (w && ok) w.hidden = false;
 }
 // Desenha a mesma ficha do PDF numa imagem 1080 px de largura (boa para o WhatsApp)
 function desenharResultado(l, tipo) {
@@ -1212,26 +1243,16 @@ function desenharResultado(l, tipo) {
   x.fillStyle = '#8A8FA6'; x.font = `400 22px ${F}`; x.fillText(`Gerado em ${fD(hoje())}${S.user && S.user.nome ? ' por ' + S.user.nome : ''}`, P, H - 30);
   return c;
 }
-async function jpgLotes(ids, tipo) {
-  const msg = $('#pdfMsg'); if (msg) msg.textContent = 'Gerando imagem…';
-  try {
-    const ls_ = ids.map(porId).filter(Boolean), files = [];
-    for (const l of ls_) {
-      const blob = await new Promise(ok => desenharResultado(l, tipo).toBlob(ok, 'image/jpeg', 0.92));
-      files.push(new File([blob], `${nomeDG(l, tipo).replace(' ', '_')}_${curto(l).replace(/[^\wÀ-ú-]+/g, '_')}_${hoje()}.jpg`, {type: 'image/jpeg'}));
-    }
-    if (!NO_ARTEFATO && navigator.canShare && navigator.canShare({files})) {
-      try { await navigator.share({files, text: ls_.map(l => `${nomeDG(l, tipo)} · ${l.nome}`).join('\n')}); if (msg) msg.textContent = 'Imagem enviada.'; return; }
-      catch (e) { if (e && e.name === 'AbortError') { if (msg) msg.textContent = 'Envio cancelado.'; return; } }
-    }
-    let ok = true; for (const f of files) ok = (await salvarArquivo(f.name, f)) && ok;
-    if (msg) msg.textContent = ok ? 'Imagem gerada. Anexe-a no WhatsApp.' : 'Download cancelado.';
-  } catch (e) { if (msg) msg.textContent = 'Erro ao gerar a imagem: ' + e.message; }
+async function gerarJpg(ids, tipo) {
+  const files = [];
+  for (const l of ids.map(porId).filter(Boolean)) {
+    const blob = await new Promise((ok, erro) => desenharResultado(l, tipo).toBlob(b => b ? ok(b) : erro(new Error('falha ao gerar JPG')), 'image/jpeg', 0.92));
+    files.push(new File([blob], `${nomeDG(l, tipo).replace(' ', '_')}_${curto(l).replace(/[^\wÀ-ú-]+/g, '_')}_${hoje()}.jpg`, {type: 'image/jpeg'}));
+  }
+  return files;
 }
-async function pdfLotes(ids, tipo, bt) {
-  const msg = $('#pdfMsg'); if (msg) msg.textContent = 'Gerando PDF…';
-  try {
-    await carregar('vendor/jspdf.umd.min.js'); await carregar('vendor/jspdf.plugin.autotable.min.js');
+async function gerarPdf(ids, tipo) {
+  await carregar('vendor/jspdf.umd.min.js'); await carregar('vendor/jspdf.plugin.autotable.min.js');
     const {jsPDF} = window.jspdf, doc = new jsPDF({unit: 'mm', format: 'a4'}), W = doc.internal.pageSize.getWidth(), sem = x => String(x).replace(/—/g, '-');
     ids.map(porId).filter(Boolean).forEach((l, i) => {
       if (i) doc.addPage();
@@ -1259,17 +1280,8 @@ async function pdfLotes(ids, tipo, bt) {
       if (fam.fd) doc.text(sem(`DG geral: ${fN(fam.fp)} prenhas de ${fN(fam.fd)} diagnosticadas = ${fP(fam.final)}`), 14, y + 6);
       doc.setFontSize(8); doc.setTextColor(120); doc.text('Taxa de serviço = inseminadas ÷ implantadas · Concepção = prenhas ÷ inseminadas · Prenhez = prenhas ÷ diagnosticadas', 14, 287);
     });
-    const l0 = porId(ids[0]), nome = `${nomeDG(l0, tipo).replace(' ', '_')}_${(curto(l0) + (ids.length > 1 ? '_e_outros' : '')).replace(/[^\wÀ-ú-]+/g, '_')}_${hoje()}.pdf`;
-    const blob = doc.output('blob');
-    if (!NO_ARTEFATO && navigator.canShare) {
-      const file = new File([blob], nome, {type: 'application/pdf'});
-      if (navigator.canShare({files: [file]})) {
-        try { await navigator.share({files: [file], title: nome, text: `${nomeDG(l0, tipo)} · ${l0.nome}`}); if (msg) msg.textContent = 'PDF enviado.'; return; }
-        catch (e) { if (e && e.name === 'AbortError') { if (msg) msg.textContent = 'Envio cancelado.'; return; } }
-      }
-    }
-    const ok = await salvarArquivo(nome, blob); if (msg) msg.textContent = ok ? 'PDF gerado. Anexe-o no WhatsApp.' : 'Download cancelado.';
-  } catch (e) { if (msg) msg.textContent = 'Erro ao gerar o PDF: ' + e.message; }
+  const l0 = porId(ids[0]), nome = `${nomeDG(l0, tipo).replace(' ', '_')}_${(curto(l0) + (ids.length > 1 ? '_e_outros' : '')).replace(/[^\wÀ-ú-]+/g, '_')}_${hoje()}.pdf`;
+  return [new File([doc.output('blob')], nome, {type: 'application/pdf'})];
 }
 
 // ---------------- CONFIGURAÇÕES ----------------
@@ -1309,7 +1321,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.5.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.5.1</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
@@ -1543,8 +1555,8 @@ document.addEventListener('click', async e => {
     case 'filtroSt': S.filtroSt = v; return render();
     case 'regIA': return regIA(id);
     case 'enviar': return compartilhar([id], v);
-    case 'pdfLotes': return pdfLotes(t.dataset.ids.split(','), t.dataset.tipo, t);
-    case 'jpgLotes': return jpgLotes(t.dataset.ids.split(','), t.dataset.tipo);
+    case 'pdfLotes': return envio && envio.pdf && enviarArquivos(envio.pdf, 'PDF');
+    case 'jpgLotes': return envio && envio.jpg && enviarArquivos(envio.jpg, 'Imagem');
     case 'ressinc': return decidir(id, v);
     case 'mudarDecisao': return mudarDecisao(id);
     case 'excluirLote': return excluirLote(id);
