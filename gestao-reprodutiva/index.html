@@ -1151,9 +1151,74 @@ function compartilhar(ids, tipo) {
   carregar('vendor/jspdf.umd.min.js').then(() => carregar('vendor/jspdf.plugin.autotable.min.js')).catch(() => {});
   const wa = 'https://wa.me/?text=' + encodeURIComponent(textoResultado(ls_.map(l => l.id), tipo));
   modal(`<h2>Enviar resultado</h2><p class="sub" style="overflow-wrap:anywhere">${ls_.length === 1 ? `${nomeDG(ls_[0], tipo)} · ${h(ls_[0].nome)}` : `${nomeDG(ls_[0], tipo)} · ${ls_.length} lotes`}</p>
-    <div style="display:grid;gap:10px;margin-top:14px"><a class="btn ok block" href="${h(wa)}" target="_blank" rel="noopener">Mensagem no WhatsApp</a>
+    <div style="display:grid;gap:10px;margin-top:14px"><button class="btn ok block" data-act="jpgLotes" data-ids="${h(ls_.map(l => l.id).join(','))}" data-tipo="${tipo}">Imagem (JPG) no WhatsApp</button>
     <button class="btn pri block" data-act="pdfLotes" data-ids="${h(ls_.map(l => l.id).join(','))}" data-tipo="${tipo}">PDF com os indicadores</button>
-    <button class="btn block" data-modal="0">Agora não</button></div><p class="help" id="pdfMsg">No celular, o PDF abre a tela de compartilhar (escolha o WhatsApp). No computador, ele é baixado.</p>`);
+    <a class="btn block" href="${h(wa)}" target="_blank" rel="noopener">Enviar como texto no WhatsApp</a>
+    <button class="btn block" data-modal="0">Agora não</button></div><p class="help" id="pdfMsg">No celular, a imagem e o PDF abrem a tela de compartilhar: escolha o WhatsApp e o contato ou grupo. No computador, o arquivo é baixado.</p>`);
+}
+// Desenha a mesma ficha do PDF numa imagem 1080 px de largura (boa para o WhatsApp)
+function desenharResultado(l, tipo) {
+  const W = 1080, P = 56, F = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+  const m = met(l), fam = familia(raiz(l)), dt = tipo === 'dgf' ? l.dgFinal.data : l.dg.data;
+  const cards = linhasIndicadores(l, tipo).filter(([, v]) => !String(v).includes(' de '));
+  const med = document.createElement('canvas').getContext('2d');
+  const quebra = (txt, fonte, larg) => { med.font = fonte; const pal = String(txt).split(' '), out = []; let ln = '';
+    pal.forEach(p => { const t = ln ? ln + ' ' + p : p; if (med.measureText(t).width > larg && ln) { out.push(ln); ln = p; } else ln = t; }); if (ln) out.push(ln); return out; };
+  const fTit = `700 50px ${F}`, tit = quebra(l.nome, fTit, W - 2 * P);
+  const cols = 3, gap = 22, cw = (W - 2 * P - gap * (cols - 1)) / cols, ch = 156, linhasCards = Math.ceil(cards.length / cols);
+  const yTit = 226, yInfo = yTit + tit.length * 60 + 6, yCards = yInfo + 92, yHist = yCards + linhasCards * (ch + gap) + 30;
+  const H = yHist + 76 + fam.ch.length * 62 + 140 + (fam.fd ? 44 : 0);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#00003C'; x.fillRect(0, 0, W, 150);
+  x.fillStyle = '#ffffff'; x.font = `700 40px ${F}`; x.fillText('Gestão Reprodutiva IATF', P, 68);
+  x.font = `400 28px ${F}`; x.fillText(`Resultado do ${nomeDG(l, tipo)} · ${fD(dt)}`, P, 116);
+  x.textAlign = 'right'; x.fillText(`EM ${l.estacao || ''}`, W - P, 116); x.textAlign = 'left';
+  x.fillStyle = '#14172B'; x.font = fTit; tit.forEach((t, i) => x.fillText(t, P, yTit + i * 60));
+  x.fillStyle = '#5A5F78'; x.font = `400 28px ${F}`;
+  x.fillText(`Retiro: ${nomeFaz(l.fazenda)}   ·   ${l.categoria}   ·   ${l.protocolo || 'Protocolo não informado'}`, P, yInfo);
+  x.fillText(`D0 ${fD(l.d0)}   ·   IA ${fD(l.dataIA)}   ·   ${rodNome(rod(l))}`, P, yInfo + 40);
+  const ret = (rx, ry, rw, rh, r) => { x.beginPath(); x.moveTo(rx + r, ry); x.arcTo(rx + rw, ry, rx + rw, ry + rh, r); x.arcTo(rx + rw, ry + rh, rx, ry + rh, r); x.arcTo(rx, ry + rh, rx, ry, r); x.arcTo(rx, ry, rx + rw, ry, r); x.closePath(); x.fill(); };
+  cards.forEach(([k, v], j) => {
+    const cx = P + (j % cols) * (cw + gap), cy = yCards + Math.floor(j / cols) * (ch + gap), dest = /prenhez/i.test(k);
+    x.fillStyle = dest ? '#E3F3E8' : '#ECEEF5'; ret(cx, cy, cw, ch, 18);
+    x.fillStyle = dest ? '#1E783C' : '#14172B'; x.font = `700 58px ${F}`; x.fillText(String(v), cx + 26, cy + 78);
+    x.fillStyle = '#5A5F78'; x.font = `400 26px ${F}`; quebra(k, x.font, cw - 44).slice(0, 2).forEach((t, i) => x.fillText(t, cx + 26, cy + 116 + i * 30));
+  });
+  x.fillStyle = '#14172B'; x.font = `700 32px ${F}`; x.fillText('Histórico do grupo', P, yHist);
+  // x de cada coluna: as 3 primeiras alinhadas à esquerda, os números alinhados à direita
+  const colX = [P + 14, P + 188, P + 358, P + 594, P + 714, P + 834, W - P - 14], cab = ['Rodada', 'D0', 'IA', 'Impl.', 'Insem.', 'Prenhas', 'Prenhez'];
+  const escreve = (t, i, yy) => { x.textAlign = i >= 3 ? 'right' : 'left'; x.fillText(String(t), colX[i], yy); };
+  const yT = yHist + 24; x.fillStyle = '#00003C'; x.fillRect(P, yT, W - 2 * P, 52);
+  x.fillStyle = '#ffffff'; x.font = `700 24px ${F}`;
+  cab.forEach((t, i) => escreve(t, i, yT + 35));
+  fam.ch.forEach((y, k) => { const my = fam.ms[k], ry = yT + 52 + k * 62, atual = y.id === l.id;
+    x.fillStyle = k % 2 ? '#F6F7FB' : '#ffffff'; x.fillRect(P, ry, W - 2 * P, 62);
+    x.fillStyle = '#14172B'; x.font = `${atual ? 700 : 400} 26px ${F}`;
+    const cel = [curto(y), fD(y.d0).slice(0, 6) + fD(y.d0).slice(8), fD(y.dataIA).slice(0, 6) + fD(y.dataIA).slice(8), fN(my.impl), y.inseminadas > 0 ? fN(my.ins) : '-', y.dg ? fN(my.pr) : '-', fP(my.prenhez)];
+    cel.forEach((t, i) => escreve(t, i, ry + 40)); });
+  x.textAlign = 'left';
+  let yb = yT + 52 + fam.ch.length * 62 + 52; x.fillStyle = '#14172B'; x.font = `600 28px ${F}`;
+  x.fillText(`Prenhez acumulada na IATF: ${fN(fam.prIATF)} de ${fN(fam.expostas)} expostas = ${fP(fam.acumulada)}`, P, yb);
+  if (fam.fd) { yb += 40; x.fillText(`DG geral: ${fN(fam.fp)} de ${fN(fam.fd)} diagnosticadas = ${fP(fam.final)}`, P, yb); }
+  x.fillStyle = '#8A8FA6'; x.font = `400 22px ${F}`; x.fillText(`Gerado em ${fD(hoje())}${S.user && S.user.nome ? ' por ' + S.user.nome : ''}`, P, H - 30);
+  return c;
+}
+async function jpgLotes(ids, tipo) {
+  const msg = $('#pdfMsg'); if (msg) msg.textContent = 'Gerando imagem…';
+  try {
+    const ls_ = ids.map(porId).filter(Boolean), files = [];
+    for (const l of ls_) {
+      const blob = await new Promise(ok => desenharResultado(l, tipo).toBlob(ok, 'image/jpeg', 0.92));
+      files.push(new File([blob], `${nomeDG(l, tipo).replace(' ', '_')}_${curto(l).replace(/[^\wÀ-ú-]+/g, '_')}_${hoje()}.jpg`, {type: 'image/jpeg'}));
+    }
+    if (!NO_ARTEFATO && navigator.canShare && navigator.canShare({files})) {
+      try { await navigator.share({files, text: ls_.map(l => `${nomeDG(l, tipo)} · ${l.nome}`).join('\n')}); if (msg) msg.textContent = 'Imagem enviada.'; return; }
+      catch (e) { if (e && e.name === 'AbortError') { if (msg) msg.textContent = 'Envio cancelado.'; return; } }
+    }
+    let ok = true; for (const f of files) ok = (await salvarArquivo(f.name, f)) && ok;
+    if (msg) msg.textContent = ok ? 'Imagem gerada. Anexe-a no WhatsApp.' : 'Download cancelado.';
+  } catch (e) { if (msg) msg.textContent = 'Erro ao gerar a imagem: ' + e.message; }
 }
 async function pdfLotes(ids, tipo, bt) {
   const msg = $('#pdfMsg'); if (msg) msg.textContent = 'Gerando PDF…';
@@ -1235,7 +1300,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.3.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.4.0</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
@@ -1469,6 +1534,7 @@ document.addEventListener('click', async e => {
     case 'regIA': return regIA(id);
     case 'enviar': return compartilhar([id], v);
     case 'pdfLotes': return pdfLotes(t.dataset.ids.split(','), t.dataset.tipo, t);
+    case 'jpgLotes': return jpgLotes(t.dataset.ids.split(','), t.dataset.tipo);
     case 'ressinc': return decidir(id, v);
     case 'mudarDecisao': return mudarDecisao(id);
     case 'excluirLote': return excluirLote(id);
