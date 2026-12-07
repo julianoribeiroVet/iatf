@@ -46,15 +46,22 @@ const NO_ARTEFATO = (() => { try { return window.self !== window.top; } catch (e
 
 // ---------------- regras do negócio ----------------
 const CATS = ['Novilhas', 'Primíparas', 'Multíparas', 'Solteiras', 'Outro'];
-const PERMS = [['lote', 'Cadastrar e editar lotes'], ['ia', 'Registrar IA'], ['dg', 'Lançar DG1/DG2 e decidir ressincronização'], ['dgf', 'Lançar DG geral'],
-  ['excluir', 'Excluir lotes'], ['rel', 'Ver relatórios e exportar (PDF/Excel)'], ['cfg', 'Alterar configurações (fazenda, prazos, retiros, protocolos)'], ['usu', 'Cadastrar usuários e definir senhas e permissões']];
+// [chave, texto, grupo] — "ver" esconde telas; "fazer" libera ações (estas também são conferidas no banco)
+const PERMS = [['painel', 'Ver o painel e os indicadores', 'ver'], ['agenda', 'Ver a agenda de manejos', 'ver'], ['rel', 'Ver relatórios e exportar (PDF/Excel)', 'ver'],
+  ['lote', 'Cadastrar e editar lotes', 'fazer'], ['ia', 'Registrar IA e faltou IA', 'fazer'], ['dg', 'Lançar DG1/DG2 e decidir ressincronização', 'fazer'],
+  ['dgf', 'Lançar DG geral', 'fazer'], ['excluir', 'Excluir lotes', 'fazer'], ['enviar', 'Enviar resultados (WhatsApp, JPG, PDF)', 'fazer'],
+  ['cfg', 'Alterar configurações (fazenda, prazos, retiros, protocolos)', 'fazer'], ['usu', 'Cadastrar usuários e definir senhas', 'fazer']];
 const PERFIS = {
-  'Administrador':    {lote:1, ia:1, dg:1, dgf:1, excluir:1, rel:1, cfg:1, usu:1, d:'Tudo, inclusive usuários e configurações'},
-  'Veterinário':      {lote:1, ia:1, dg:1, dgf:1, excluir:1, rel:1, cfg:0, usu:0, d:'Lotes, IA, DG1/DG2, DG geral, ressincronização e relatórios'},
-  'Gerente':          {lote:1, ia:1, dg:0, dgf:0, excluir:0, rel:1, cfg:0, usu:0, d:'Cadastra lotes e IA, vê painel e relatórios'},
-  'Técnico de campo': {lote:1, ia:1, dg:0, dgf:0, excluir:0, rel:0, cfg:0, usu:0, d:'Cadastra lotes e registra IA no campo'}
+  'Administrador':    {painel:1, agenda:1, rel:1, lote:1, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:1, usu:1},
+  'Veterinário':      {painel:1, agenda:1, rel:1, lote:1, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:0, usu:0},
+  'Gerente':          {painel:1, agenda:1, rel:1, lote:1, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0},
+  'Técnico de campo': {painel:1, agenda:1, rel:0, lote:1, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0}
 };
+const PERFIS_EDITAVEIS = ['Veterinário', 'Gerente', 'Técnico de campo'];
 const permPadrao = p => Object.fromEntries(PERMS.map(([k]) => [k, !!(PERFIS[p] || PERFIS['Técnico de campo'])[k]]));
+// Permissões do perfil: a tabela salva pelo Administrador em Configurações; sem ela, o padrão
+const permPerfil = p => { if (p === 'Administrador') return permPadrao(p); const t = S.cfg.perfis && S.cfg.perfis[p];
+  return t ? Object.fromEntries(PERMS.map(([k]) => [k, !!t[k]])) : permPadrao(p); };
 const CFG0 = {
   nomeFazenda: '', estacao: '26/27', diasRetirada: 8, diasIA: 10, diasDG: 30, diasDGFinal: 60, dataDGGeral: '', dgAntes: 2, dgDepois: 5,
   fazendas: [{sigla: 'AF', nome: 'Água Funda'}, {sigla: 'PO', nome: 'Pontal'}],
@@ -245,7 +252,9 @@ const Dados = {
   }
 };
 const pode = k => { const u = S.user; if (!u) return false; if (u.perfil === 'Administrador') return true;
-  if (u.permissoes && Object.keys(u.permissoes).length) return !!u.permissoes[k]; return !!(PERFIS[u.perfil] || {})[k]; };
+  if (u.permissoes && Object.keys(u.permissoes).length) return !!u.permissoes[k]; return !!permPerfil(u.perfil)[k]; };
+const TELA_PERM = {inicio: 'painel', agenda: 'agenda', relatorios: 'rel'};
+const primeiraTela = () => pode('painel') ? 'inicio' : 'lotes';
 const liberado = () => !!(S.user && S.user.ativo && !S.user.troca_senha);
 
 // ---------------- interface: base ----------------
@@ -293,7 +302,7 @@ function atualizarTopo() {
   if (S.view === 'lote' && porId(S.param)) t = curto(porId(S.param));
   $('#titulo').textContent = t;
   const nf = nomeFazenda(); $('#subtitulo').textContent = nf; $('#subtitulo').hidden = !nf;
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === S.view));
+  document.querySelectorAll('#nav button').forEach(b => { b.classList.toggle('on', b.dataset.go === S.view); b.hidden = !!TELA_PERM[b.dataset.go] && !pode(TELA_PERM[b.dataset.go]); });
   $('#nav').hidden = ['login', 'trocaSenha', 'espera'].includes(S.view);
   const p = $('#sync'), s = S.sync;
   p.className = 'pill ' + ({online: 'on', offline: 'off', pendente: 'pend'}[s.estado] || '');
@@ -301,6 +310,7 @@ function atualizarTopo() {
 }
 
 function render() {
+  if (TELA_PERM[S.view] && S.user && !['login', 'espera', 'trocaSenha'].includes(S.view) && !pode(TELA_PERM[S.view])) { S.view = 'lotes'; S.pilha = []; }
   charts.forEach(c => { try { c.destroy(); } catch (e) {} }); charts = [];
   atualizarTopo();
   const V = {inicio: vInicio, lotes: vLotes, lote: vLote, loteForm: vLoteForm, manejos: vManejos, dg: vDG, dgfinal: vDGFinal,
@@ -512,9 +522,9 @@ function vLote() {
     ${pode('dg') && l.dg ? `<button class="btn" data-go="dg" data-id="${h(l.id)}">Corrigir ${dgNome(l)}</button>` : ''}
     ${pode('dg') && l.ressinc ? `<button class="btn" data-act="mudarDecisao" data-id="${h(l.id)}">Alterar decisão de ressinc.</button>` : ''}
     ${pode('dgf') && rod(l) === 1 && l.dg && dgGeralLiberado() ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG geral</button>` : ''}
-    ${l.inseminadas > 0 ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="ia">Enviar resultado da IATF</button>` : ''}
-    ${l.dg ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dg">Enviar resultado do ${dgNome(l)}</button>` : ''}
-    ${l.dgFinal ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dgf">Enviar resultado do DG geral</button>` : ''}
+    ${pode('enviar') && l.inseminadas > 0 ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="ia">Enviar resultado da IATF</button>` : ''}
+    ${pode('enviar') && l.dg ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dg">Enviar resultado do ${dgNome(l)}</button>` : ''}
+    ${pode('enviar') && l.dgFinal ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dgf">Enviar resultado do DG geral</button>` : ''}
     ${pode('excluir') ? `<button class="btn danger" data-act="excluirLote" data-id="${h(l.id)}">Excluir lote</button>` : ''}
   </div>`;
 }
@@ -941,6 +951,7 @@ function textoResultado(ids, tipo) {
 // Por isso a imagem e o PDF são gerados ANTES, assim que a janela abre; o botão só libera quando estão prontos.
 let envio = null;
 function compartilhar(ids, tipo) {
+  if (!pode('enviar')) return;
   const ls_ = ids.map(porId).filter(l => temRes(l, tipo)); if (!ls_.length) return;
   const idsOk = ls_.map(l => l.id), meu = envio = {ids: idsOk, tipo, jpg: null, pdf: null, texto: textoResultado(idsOk, tipo)};
   const wa = 'https://wa.me/?text=' + encodeURIComponent(meu.texto);
@@ -1071,6 +1082,20 @@ async function gerarPdf(ids, tipo) {
 }
 
 // ---------------- CONFIGURAÇÕES ----------------
+function matrizPerfis() {
+  const linha = ([k, t]) => `<tr><td>${h(t)}</td>${PERFIS_EDITAVEIS.map(p => `<td><input type="checkbox" name="${h(p)}|${k}" aria-label="${h(p)}: ${h(t)}" ${permPerfil(p)[k] ? 'checked' : ''}></td>`).join('')}</tr>`;
+  const grupo = (g, tit) => `<tr class="grp"><td colspan="${PERFIS_EDITAVEIS.length + 1}">${tit}</td></tr>` + PERMS.filter(x => x[2] === g).map(linha).join('');
+  return `<form class="card" data-form="perfis"><h2>Perfis de acesso</h2>
+    <p class="sub">Marque o que cada perfil pode <b>ver</b> e <b>fazer</b>. Vale para todos os usuários do perfil, exceto quem foi personalizado em Usuários e acessos. O Administrador sempre pode tudo.</p>
+    <div class="scroll" style="margin-top:10px"><table class="tb matriz"><thead><tr><th>Permissão</th>${PERFIS_EDITAVEIS.map(p => `<th>${h(p === 'Técnico de campo' ? 'Técnico' : p === 'Veterinário' ? 'Veterin.' : p)}</th>`).join('')}</tr></thead>
+    <tbody>${grupo('ver', 'Ver')}${grupo('fazer', 'Fazer')}</tbody></table></div>
+    <p class="help">${S.cfg.perfis ? 'Usando a tabela salva por você.' : 'Usando o padrão do app (ainda não salvo).'}</p>
+    <div class="acts"><button type="button" class="btn" data-act="perfisPadrao">Marcar o padrão</button><button class="btn pri" type="submit">Salvar perfis</button></div></form>`;
+}
+function salvarPerfis(f) {
+  const perfis = Object.fromEntries(PERFIS_EDITAVEIS.map(p => [p, Object.fromEntries(PERMS.map(([k]) => [k, !!f.elements[p + '|' + k].checked]))]));
+  Dados.salvarCfg(Object.assign({}, S.cfg, {perfis})); toast('Perfis de acesso salvos.' + (S.modo === 'nuvem' ? ' Valem para a equipe na próxima sincronização.' : '')); render();
+}
 function vConfig() {
   const c = S.cfg, nuvemCfg = window.SUPABASE_CONFIG;
   const conta = S.modo === 'nuvem' && S.user
@@ -1078,6 +1103,7 @@ function vConfig() {
     : `<p class="sub">Modo local: os dados ficam só neste aparelho. Para testar os perfis de acesso, escolha um perfil abaixo.</p>
        <label class="f"><span>Perfil de teste</span><select id="perfilTeste">${opts(Object.keys(PERFIS), S.user.perfil)}</select><small>${h(PERFIS[S.user.perfil].d)}</small></label>`;
   return `<div class="card"><h2>Conta e perfil</h2>${conta}</div>
+  ${S.user && S.user.perfil === 'Administrador' ? matrizPerfis() : ''}
   ${pode('cfg') ? `<form class="card" data-form="cfg"><h2>Fazenda, estação e protocolo</h2><div style="height:10px"></div>
     <label class="f"><span>Nome da fazenda</span><input type="text" name="nomeFazenda" maxlength="60" value="${h(c.nomeFazenda || '')}" placeholder="Ex.: Fazenda JS Rural"><small>Aparece no topo do app, nos PDFs, nas imagens JPG e nas mensagens.</small></label>
     <div class="row2"><label class="f"><span>Estação de monta atual</span><input type="text" name="estacao" value="${h(c.estacao)}"></label>
@@ -1107,7 +1133,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.7.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.8.0</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
@@ -1203,11 +1229,18 @@ function mostrarAcesso(u, senha) {
     <button class="btn block" data-act="copiarAcesso">Copiar mensagem</button><button class="btn block" data-modal="0">Fechar</button></div>`);
   S._msgAcesso = t;
 }
-function checksPerm(perms, perfil) {
-  const adm = perfil === 'Administrador';
-  return `<div class="perms">${PERMS.map(([k, t]) => `<label class="check"><input type="checkbox" name="p_${k}" ${adm || perms[k] ? 'checked' : ''} ${adm ? 'disabled' : ''}> ${h(t)}</label>`).join('')}</div>`;
+function checksPerm(perms, perfil, personalizado) {
+  const trava = perfil === 'Administrador' || !personalizado;
+  return `<label class="check"><input type="checkbox" name="personalizar" ${personalizado ? 'checked' : ''} ${perfil === 'Administrador' ? 'disabled' : ''}> <b>Personalizar para esta pessoa</b></label>
+    <p class="help" style="margin:-4px 0 6px">${perfil === 'Administrador' ? 'O Administrador pode tudo.' : 'Desmarcado: segue o perfil (Configurações → Perfis de acesso).'}</p>
+    <div class="perms">${PERMS.map(([k, t]) => `<label class="check"><input type="checkbox" name="p_${k}" ${perfil === 'Administrador' || perms[k] ? 'checked' : ''} ${trava ? 'disabled' : ''}> ${h(t)}</label>`).join('')}</div>`;
 }
-const lerPerms = f => Object.fromEntries(PERMS.map(([k]) => [k, f.perfil.value === 'Administrador' || !!f.elements['p_' + k].checked]));
+const lerPerms = f => !f.personalizar.checked || f.perfil.value === 'Administrador' ? {} : Object.fromEntries(PERMS.map(([k]) => [k, !!f.elements['p_' + k].checked]));
+function marcarPerms(f) {
+  const adm = f.perfil.value === 'Administrador', pers = f.personalizar.checked && !adm, pp = permPerfil(f.perfil.value);
+  f.personalizar.disabled = adm; if (adm) f.personalizar.checked = false;
+  PERMS.forEach(([k]) => { const c = f.elements['p_' + k]; if (!c) return; if (!pers) c.checked = adm || pp[k]; c.disabled = !pers; });
+}
 function vUsuarios() {
   if (!pode('usu')) return '<div class="card">Somente quem tem permissão de cadastrar usuários acessa esta tela.</div>';
   if (S.modo !== 'nuvem') return '<div class="card"><h2>Usuários e acessos</h2><p class="sub">O cadastro de usuários com senha funciona no app publicado (com nuvem). Nesta versão de teste os dados ficam só neste aparelho; use "Perfil de teste" em Configurações para ver como cada perfil enxerga o app.</p></div>';
@@ -1218,20 +1251,20 @@ function vUsuarios() {
     <label class="f"><span>Usuário (para entrar)</span><input type="text" name="login" placeholder="Ex.: joao" autocapitalize="none" autocorrect="off" spellcheck="false"></label></div>
     <div class="row2"><label class="f"><span>Perfil</span><select name="perfil" data-preset>${opts(Object.keys(PERFIS).filter(p => p !== 'Administrador').concat('Administrador'), 'Técnico de campo')}</select></label>
     <label class="f"><span>Senha provisória</span><input type="text" name="senha" autocomplete="off" placeholder="mínimo 6 caracteres"></label></div>
-    <div class="f"><span>O que pode fazer</span>${checksPerm(permPadrao('Técnico de campo'), 'Técnico de campo')}</div>
+    <div class="f"><span>O que pode ver e fazer</span>${checksPerm(permPerfil('Técnico de campo'), 'Técnico de campo', false)}</div>
     <p class="err" id="nErr"></p><button class="btn pri" type="submit">Criar usuário</button></form>
   <div class="sec"><h2>Usuários cadastrados (${lista.length})</h2></div>
   <div class="list">${lista.length ? lista.map(cartaoUsuario).join('') : '<p class="sub">Carregando…</p>'}</div>`;
 }
 function cartaoUsuario(u) {
-  const eu = u.id === S.user.uid, perms = Object.keys(u.permissoes || {}).length ? u.permissoes : permPadrao(u.perfil);
+  const eu = u.id === S.user.uid, pers = Object.keys(u.permissoes || {}).length > 0, perms = pers ? u.permissoes : permPerfil(u.perfil);
   return `<form class="card" style="margin:0" data-form="usu" data-id="${h(u.id)}" novalidate>
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${h(u.nome)}</b><div class="sub">${u.login ? `Usuário: <b>${h(u.login)}</b>` : h(u.email || '')} · ${h(u.perfil)}</div></div>
     <div class="tags">${eu ? '<span class="tag">Você</span>' : ''}<span class="tag ${u.ativo ? 's-fin' : 's-dec'}">${u.ativo ? 'Acesso liberado' : 'Bloqueado'}</span>${u.troca_senha ? '<span class="tag s-agu">Ainda não fez o 1º acesso</span>' : ''}</div></div>
     ${eu ? '<p class="help">Seu próprio acesso não é alterado aqui, para você não se trancar fora. Para mudar a sua senha, use "Trocar minha senha" em Configurações.</p>' : `
     <div class="row2" style="margin-top:12px"><label class="f"><span>Nome</span><input type="text" name="nome" value="${h(u.nome)}"></label>
     <label class="f"><span>Perfil</span><select name="perfil" data-preset>${opts(Object.keys(PERFIS), u.perfil)}</select></label></div>
-    <div class="f"><span>O que pode fazer</span>${checksPerm(perms, u.perfil)}</div>
+    <div class="f"><span>O que pode ver e fazer</span>${checksPerm(perms, u.perfil, pers)}</div>
     <label class="check"><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''}> <b>Acesso liberado</b></label>
     <div class="acts"><button class="btn pri" type="submit">Salvar alterações</button><button type="button" class="btn" data-act="redefinirSenha" data-id="${h(u.id)}">Nova senha provisória</button><button type="button" class="btn" data-act="enviarAcesso" data-id="${h(u.id)}">Enviar link do app</button></div>`}
   </form>`;
@@ -1380,7 +1413,7 @@ function definirUsuario(uid, email, d) {
   ls.set(K_PERFIL, Object.assign({}, d, {id: uid}));
 }
 function iniciarDados() {
-  if (['login', 'espera', 'trocaSenha'].includes(S.view)) S.view = 'inicio';
+  if (['login', 'espera', 'trocaSenha'].includes(S.view)) S.view = primeiraTela();
   render(); estadoSync();
   if (!canal) canal = sb.channel('gr-mudancas')
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_lotes'}, puxarLogo)
@@ -1455,6 +1488,7 @@ document.addEventListener('click', async e => {
     case 'enviarAcesso': { const u = S.usuarios.find(x => x.id === id); if (u) mostrarAcesso(u, ''); return; }
     case 'copiarAcesso': try { await navigator.clipboard.writeText(S._msgAcesso || ''); toast('Mensagem copiada.'); } catch (x) { toast('Não foi possível copiar aqui; use o WhatsApp.'); } return;
     case 'trocarMinhaSenha': return novaSenha();
+    case 'perfisPadrao': { const f = t.form; PERFIS_EDITAVEIS.forEach(p => PERMS.forEach(([k]) => { f.elements[p + '|' + k].checked = !!PERFIS[p][k]; })); toast('Padrão marcado. Toque em Salvar perfis para aplicar.'); return; }
     case 'esqueci': { const em = document.querySelector('form[data-form=login]').usuario.value.trim();
       if (!em.includes('@')) { $('#lErr').textContent = 'Peça ao administrador para definir uma nova senha provisória para o seu usuário.'; return; }
       const {error} = await sb.auth.resetPasswordForEmail(em, {redirectTo: location.origin + location.pathname}); if (error) $('#lErr').textContent = error.message; else toast('Enviamos um e-mail para redefinir a senha.'); return; }
@@ -1471,6 +1505,7 @@ document.addEventListener('submit', e => {
   else if (k === 'login') login(f);
   else if (k === 'trocaSenha') trocarSenhaObrigatoria(f);
   else if (k === 'novoUsu') criarUsuario(f);
+  else if (k === 'perfis') salvarPerfis(f);
   else if (k === 'usu') salvarUsuario(f);
   else if (k === 'senhaProv') { if ((f.senha.value || '').length < 6) { $('#mErr').textContent = 'Mínimo 6 caracteres.'; return; } fecharModal({senha: f.senha.value}); }
   else if (k === 'senha') { if ((f.senha.value || '').length < 6) { $('#mErr').textContent = 'Mínimo 6 caracteres.'; return; } if (f.senha.value !== f.conf.value) { $('#mErr').textContent = 'As duas senhas não são iguais.'; return; } fecharModal({senha: f.senha.value}); }
@@ -1485,8 +1520,7 @@ document.addEventListener('change', e => {
   if (t.id === 'fIniEst') { S.fIni.estacao = t.value; render(); }
   if (t.id === 'fIniFaz') { S.fIni.fazenda = t.value; render(); }
   if (t.dataset.fr) { S.fRel[t.dataset.fr] = t.value; render(); }
-  if (t.dataset.preset !== undefined && t.form) { const f = t.form, adm = t.value === 'Administrador', pp = permPadrao(t.value);
-    PERMS.forEach(([k]) => { const c = f.elements['p_' + k]; if (c) { c.checked = adm || pp[k]; c.disabled = adm; } }); }
+  if ((t.dataset.preset !== undefined || t.name === 'personalizar') && t.form && t.form.elements.personalizar) marcarPerms(t.form);
 });
 document.addEventListener('input', e => {
   const t = e.target; if (!t.classList || !t.classList.contains('dt-txt')) return;
