@@ -1133,8 +1133,9 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.8.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.9.0</p>`;
 }
+posRender.login = () => { const f = document.querySelector('form[data-form=login]'); if (f && f.usuario.value) f.senha.focus(); else if (f) f.usuario.focus(); };
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
   const fi = $('#fImport'); if (fi) fi.addEventListener('change', importar);
@@ -1185,7 +1186,7 @@ function exemplo() {
 // ---------------- LOGIN E USUÁRIOS ----------------
 function vLogin() {
   return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt=""><h2 style="margin-top:10px">Gestão Reprodutiva IATF</h2>${nomeFazenda() ? `<p style="margin:4px 0 0;font-weight:600">${h(nomeFazenda())}</p>` : ''}<p class="sub">Entre com seu usuário e senha</p></div>
-    <form data-form="login" novalidate><label class="f"><span>Usuário (ou e-mail)</span><input type="text" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+    <form data-form="login" novalidate><label class="f"><span>Usuário (ou e-mail)</span><input type="text" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required value="${h(ls.get(K_ULTIMO, ''))}"></label>
     <label class="f"><span>Senha</span><input type="password" name="senha" autocomplete="current-password" required minlength="6"></label>
     <p class="err" id="lErr"></p>
     <button class="btn pri block" type="submit" id="btLogin">Entrar</button>
@@ -1213,7 +1214,7 @@ async function trocarSenhaObrigatoria(f) {
   try {
     const a = await sb.auth.updateUser({password: nova}); if (a.error) throw a.error;
     const {data, error} = await sb.rpc('gr_senha_trocada'); if (error) throw error;
-    S._senhaLogin = null; definirUsuario(S.user.uid, S.user.email, data); toast('Senha criada. Bem-vindo!');
+    S._senhaLogin = null; await guardarTrava(S.user.email, nova); definirUsuario(S.user.uid, S.user.email, data); toast('Senha criada. Bem-vindo!');
     S.view = 'inicio'; iniciarDados();
   } catch (e) { err.textContent = /different from the old/i.test(e.message || '') ? 'Escolha uma senha diferente da provisória.' : 'Não foi possível salvar: ' + e.message; }
   finally { const b = $('#btTroca'); if (b) b.disabled = false; }
@@ -1388,11 +1389,10 @@ async function iniciarNuvem(cfg) {
   sb.auth.onAuthStateChange((ev, sessao) => {
     if (ev === 'PASSWORD_RECOVERY') return novaSenha();
     if (ev === 'SIGNED_OUT') { S.user = null; S.lotes = []; S.view = 'login'; render(); return; }
-    if (ev === 'SIGNED_IN' && sessao && (!S.user || S.user.uid !== sessao.user.id)) setTimeout(() => entrarComSessao(sessao), 0);
+    if (ev === 'SIGNED_IN' && sessao && S._desbloqueado && (!S.user || S.user.uid !== sessao.user.id)) setTimeout(() => entrarComSessao(sessao), 0);
   });
-  const {data: {session}} = await sb.auth.getSession();
-  if (!session) { S.view = 'login'; render(); return; }
-  await entrarComSessao(session);
+  // A tela de login aparece sempre que o app é aberto, mesmo com sessão guardada no aparelho
+  S.view = 'login'; render();
 }
 async function entrarComSessao(sessao) {
   const u = sessao.user, salvo = ls.get(K_PERFIL, null);
@@ -1430,18 +1430,48 @@ function iniciarDados() {
 async function novaSenha() {
   const r = await modal(`<form data-form="senha"><h2>Nova senha</h2><label class="f"><span>Nova senha</span><input type="password" name="senha" minlength="6" autocomplete="new-password"></label><label class="f"><span>Repita a nova senha</span><input type="password" name="conf" minlength="6" autocomplete="new-password"></label><p class="err" id="mErr"></p><div class="acts"><button type="button" class="btn" data-modal="0">Cancelar</button><button class="btn pri" type="submit">Salvar senha</button></div></form>`);
   if (!r) return;
-  const {error} = await sb.auth.updateUser({password: r.senha}); toast(error ? 'Erro: ' + error.message : 'Senha alterada.');
+  const {error} = await sb.auth.updateUser({password: r.senha}); if (!error && S.user) await guardarTrava(S.user.email, r.senha); toast(error ? 'Erro: ' + error.message : 'Senha alterada.');
 }
 const emailDoUsuario = u => u.includes('@') ? u.trim() : u.trim().toLowerCase() + '@iatf.local';
+// Senha conferida sem internet: o aparelho guarda só uma impressão (PBKDF2) da última senha usada
+const K_TRAVA = 'giatf.trava.v1', K_ULTIMO = 'giatf.ultimo-usuario.v1';
+const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a)));
+async function impressao(senha, sal) {
+  const enc = new TextEncoder(), chave = await crypto.subtle.importKey('raw', enc.encode(senha), 'PBKDF2', false, ['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({name: 'PBKDF2', salt: enc.encode(sal), iterations: 150000, hash: 'SHA-256'}, chave, 256));
+}
+async function guardarTrava(email, senha) {
+  try { const sal = b64(crypto.getRandomValues(new Uint8Array(16))); ls.set(K_TRAVA, {email: email.toLowerCase(), sal, hash: await impressao(senha, sal)}); } catch (e) {}
+}
+async function conferirTrava(email, senha) {
+  const t = ls.get(K_TRAVA, null); if (!t || t.email !== email.toLowerCase()) return false;
+  try { return (await impressao(senha, t.sal)) === t.hash; } catch (e) { return false; }
+}
 async function login(f) {
-  const err = $('#lErr'); err.textContent = ''; const usuario = f.usuario.value.trim(), senha = f.senha.value;
+  const err = $('#lErr'); err.textContent = ''; const usuario = f.usuario.value.trim(), senha = f.senha.value, email = emailDoUsuario(usuario);
   if (!usuario || senha.length < 6) { err.textContent = 'Informe usuário e senha (mínimo 6 caracteres).'; return; }
-  if (!navigator.onLine) { err.textContent = 'Sem internet. O login precisa de conexão; depois o app funciona offline.'; return; }
   $('#btLogin').disabled = true;
   try {
-    const {data, error} = await sb.auth.signInWithPassword({email: emailDoUsuario(usuario), password: senha});
-    if (error) throw error;
-    S._senhaLogin = senha; await entrarComSessao(data.session);
+    let sessao = null;
+    if (navigator.onLine) {
+      try {
+        const {data, error} = await sb.auth.signInWithPassword({email, password: senha});
+        if (error) { if (/fetch|network|Failed/i.test(error.message || '') && !error.status) throw new TypeError('rede'); throw error; }
+        sessao = data.session; await guardarTrava(email, senha);
+      } catch (e) { if (!(e instanceof TypeError)) throw e; }   // sem conexão de verdade: cai para a conferência no aparelho
+    }
+    if (!sessao) {
+      if (!await conferirTrava(email, senha)) {
+        const t = ls.get(K_TRAVA, null);
+        err.textContent = !t ? 'Sem internet. O primeiro acesso neste aparelho precisa de conexão.'
+          : t.email !== email.toLowerCase() ? 'Sem internet, só entra quem usou este aparelho por último. Conecte-se para entrar com outro usuário.'
+          : 'Usuário ou senha incorretos.'; return; }
+      const {data: {session}} = await sb.auth.getSession();
+      if (!session || (session.user.email || '').toLowerCase() !== email.toLowerCase()) { err.textContent = 'Sem internet. Este usuário ainda não entrou neste aparelho; conecte-se para entrar.'; return; }
+      sessao = session; toast('Entrou sem internet. Os lançamentos serão enviados quando a conexão voltar.');
+    }
+    ls.set(K_ULTIMO, usuario); S._desbloqueado = true; S._senhaLogin = senha;
+    await entrarComSessao(sessao);
   } catch (e) { err.textContent = /invalid login credentials/i.test(e.message || '') ? 'Usuário ou senha incorretos.' : e.message; }
   finally { const b = $('#btLogin'); if (b) b.disabled = false; }
 }
@@ -1482,7 +1512,7 @@ document.addEventListener('click', async e => {
     case 'instalar': if (instalarEvt) { instalarEvt.prompt(); instalarEvt = null; } return;
     case 'sair': { const n = fila().length;
       if (n && !await confirmar('Sair com alterações não enviadas?', `${n} alteração(ões) ainda não chegaram à nuvem e serão perdidas.`, 'Sair mesmo assim', true)) return;
-      ls.del(K_CACHE); ls.del(K_FILA); ls.del(K_PERFIL); if (sb) await sb.auth.signOut(); return; }
+      ls.del(K_CACHE); ls.del(K_FILA); ls.del(K_PERFIL); ls.del(K_TRAVA); S._desbloqueado = false; if (sb) await sb.auth.signOut(); return; }
     case 'sincronizar': await enviar(); await puxar(); toast(fila().length ? 'Ainda há alterações aguardando internet.' : 'Dados sincronizados.'); return;
     case 'redefinirSenha': return redefinirSenha(id);
     case 'enviarAcesso': { const u = S.usuarios.find(x => x.id === id); if (u) mostrarAcesso(u, ''); return; }
