@@ -23,6 +23,7 @@ function curtaParaIso(t) {
   const y = 2000 + +m[3], d = new Date(y, +m[2] - 1, +m[1]);
   return d.getFullYear() === y && d.getMonth() === +m[2] - 1 && d.getDate() === +m[1] ? fromD(d) : '';
 }
+const ICO_TRAVA = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const ICO_CAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
 function campoData(nome, valor, extra = '') {
   return `<span class="dt"><input type="text" class="dt-txt" inputmode="numeric" placeholder="dd/mm/aa" maxlength="8" autocomplete="off" value="${h(isoParaCurta(valor))}"><span class="dt-ic" title="Escolher no calendário">${ICO_CAL}<input type="date" class="dt-nat" tabindex="-1" aria-label="Escolher no calendário" value="${h(valor || '')}"></span><input type="hidden"${nome ? ` name="${nome}"` : ''} value="${h(valor || '')}" ${extra}></span>`;
@@ -48,20 +49,23 @@ const NO_ARTEFATO = (() => { try { return window.self !== window.top; } catch (e
 const CATS = ['Novilhas', 'Primíparas', 'Multíparas', 'Solteiras', 'Outro'];
 // [chave, texto, grupo] — "ver" esconde telas; "fazer" libera ações (estas também são conferidas no banco)
 const PERMS = [['painel', 'Ver o painel e os indicadores', 'ver'], ['agenda', 'Ver a agenda de manejos', 'ver'], ['rel', 'Ver relatórios e exportar (PDF/Excel)', 'ver'],
-  ['lote', 'Cadastrar e editar lotes', 'fazer'], ['ia', 'Registrar IA e faltou IA', 'fazer'], ['dg', 'Lançar DG1/DG2 e decidir ressincronização', 'fazer'],
+  ['lote', 'Cadastrar lotes novos', 'fazer'], ['editar', 'Editar dados de lotes', 'fazer'],
+  ['corrigir', 'Corrigir ou excluir lote com DG lançado', 'fazer'], ['ia', 'Registrar IA e faltou IA', 'fazer'], ['dg', 'Lançar DG1/DG2 e decidir ressincronização', 'fazer'],
   ['dgf', 'Lançar DG geral', 'fazer'], ['excluir', 'Excluir lotes', 'fazer'], ['enviar', 'Enviar resultados (WhatsApp, JPG, PDF)', 'fazer'],
   ['cfg', 'Alterar configurações (fazenda, prazos, retiros, protocolos)', 'fazer'], ['usu', 'Cadastrar usuários e definir senhas', 'fazer']];
 const PERFIS = {
-  'Administrador':    {painel:1, agenda:1, rel:1, lote:1, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:1, usu:1},
-  'Veterinário':      {painel:1, agenda:1, rel:1, lote:1, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:0, usu:0},
-  'Gerente':          {painel:1, agenda:1, rel:1, lote:1, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0},
-  'Técnico de campo': {painel:1, agenda:1, rel:0, lote:1, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0}
+  'Administrador':    {painel:1, agenda:1, rel:1, lote:1, editar:1, corrigir:1, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:1, usu:1},
+  'Veterinário':      {painel:1, agenda:1, rel:1, lote:1, editar:1, corrigir:0, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:0, usu:0},
+  'Gerente':          {painel:1, agenda:1, rel:1, lote:1, editar:0, corrigir:0, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0},
+  'Técnico de campo': {painel:1, agenda:1, rel:0, lote:1, editar:0, corrigir:0, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0}
 };
 const PERFIS_EDITAVEIS = ['Veterinário', 'Gerente', 'Técnico de campo'];
 const permPadrao = p => Object.fromEntries(PERMS.map(([k]) => [k, !!(PERFIS[p] || PERFIS['Técnico de campo'])[k]]));
 // Permissões do perfil: a tabela salva pelo Administrador em Configurações; sem ela, o padrão
+// Tabela salva antes desta versão não tem "editar": segue o antigo "cadastrar e editar" (lote)
+const valorPerm = (t, k) => k in t ? !!t[k] : k === 'editar' ? !!t.lote : false;
 const permPerfil = p => { if (p === 'Administrador') return permPadrao(p); const t = S.cfg.perfis && S.cfg.perfis[p];
-  return t ? Object.fromEntries(PERMS.map(([k]) => [k, !!t[k]])) : permPadrao(p); };
+  return t ? Object.fromEntries(PERMS.map(([k]) => [k, valorPerm(t, k)])) : permPadrao(p); };
 const CFG0 = {
   nomeFazenda: '', estacao: '26/27', diasRetirada: 8, diasIA: 10, diasDG: 30, diasDGFinal: 60, dataDGGeral: '', dgAntes: 2, dgDepois: 5,
   fazendas: [{sigla: 'AF', nome: 'Água Funda'}, {sigla: 'PO', nome: 'Pontal'}],
@@ -252,7 +256,15 @@ const Dados = {
   }
 };
 const pode = k => { const u = S.user; if (!u) return false; if (u.perfil === 'Administrador') return true;
-  if (u.permissoes && Object.keys(u.permissoes).length) return !!u.permissoes[k]; return !!permPerfil(u.perfil)[k]; };
+  if (u.permissoes && Object.keys(u.permissoes).length) return valorPerm(u.permissoes, k); return !!permPerfil(u.perfil)[k]; };
+// Lote com DG1/DG2 ou DG geral lançado fica travado: só quem tem "corrigir" altera ou exclui
+const travado = l => !!(l && (l.dg || l.dgFinal));
+const podeAlterar = l => !travado(l) || pode('corrigir');
+const podeExcluir = l => pode('excluir') && (pode('corrigir') || (!cadeia(l).some(travado) && !(l.origemId && porId(l.origemId))));
+// Retiros liberados para o usuário (null = todos)
+const meusRetiros = () => { const u = S.user; return S.modo === 'nuvem' && u && u.perfil !== 'Administrador' && u.retiros && u.retiros.length ? u.retiros : null; };
+const veRetiro = f => { const r = meusRetiros(); return !r || r.includes(String(f || '').toUpperCase()); };
+const filtrarRetiros = () => { if (meusRetiros()) S.lotes = S.lotes.filter(l => veRetiro(l.fazenda)); };
 const TELA_PERM = {inicio: 'painel', agenda: 'agenda', relatorios: 'rel'};
 const primeiraTela = () => pode('painel') ? 'inicio' : 'lotes';
 const liberado = () => !!(S.user && S.user.ativo && !S.user.troca_senha);
@@ -492,8 +504,11 @@ function vLote() {
   if (s === 'decisao' && !pode('dg')) passo = `<div class="card"><p class="sub">Aguardando o veterinário decidir sobre a ressincronização das ${fN(m.vaz)} vazias.</p></div>`;
   if (s === 'ressinc' && filho) passo = `<div class="card"><h2>Vazias em ressincronização</h2><p class="sub">${fN(m.vaz)} vazias do ${dgNome(l)} foram para o lote ${h(filho.nome)}.</p><div class="acts"><button class="btn pri" data-go="lote" data-id="${h(filho.id)}">Abrir ${h(curto(filho))}</button></div></div>`;
   if (s === 'encerrado' && pode('dgf')) passo = `<div class="card"><h2>IATF encerrada</h2><p class="sub">As vazias não foram ressincronizadas. O DG geral (final) entra no fim da estação. ${txtDGGeral()}.</p>${dgGeralLiberado() ? `<div class="acts"><button class="btn pri" data-go="dgfinal" data-id="${h(r.id)}">Registrar DG geral</button></div>` : ''}</div>`;
+  const aviso = travado(l) && !pode('corrigir') && (pode('editar') || pode('ia') || pode('dg') || pode('excluir'))
+    ? `<p class="trava">${ICO_TRAVA}<span>Lote travado: já tem diagnóstico lançado. Para corrigir algum dado, fale com o administrador.</span></p>` : '';
   return `<div class="card"><h2 style="overflow-wrap:anywhere">${h(l.nome)}</h2>
-    <div class="tags">${tagSt(l)}<span class="tag">${h(l.categoria)}</span>${rod(l) > 1 ? `<span class="tag s-res">${rodNome(rod(l))}</span>` : ''}</div>
+    <div class="tags">${tagSt(l)}<span class="tag">${h(l.categoria)}</span>${rod(l) > 1 ? `<span class="tag s-res">${rodNome(rod(l))}</span>` : ''}${travado(l) ? `<span class="tag t-trava">${ICO_TRAVA}Travado</span>` : ''}</div>
+    ${aviso}
     <div class="kv" style="margin-top:12px">
       <div><span>Retiro</span><b>${h(nomeFaz(l.fazenda))}</b></div><div><span>Estação de monta</span><b>${h(l.estacao || '—')}</b></div>
       <div><span>Carimbo</span><b>${h(l.carimbo || '—')}</b></div><div><span>Protocolo</span><b>${h(l.protocolo || '—')}</b></div>
@@ -517,15 +532,15 @@ function vLote() {
       <b>${rodNome(rod(x))} · ${h(curto(x))}</b><div class="sub">D0 ${fD(x.d0)} · IA ${fD(x.dataIA)} · ${fN(mx.impl)} impl. · ${x.inseminadas > 0 ? fN(mx.ins) : '—'} insem.</div>
       <div class="sub">${x.dg ? `${dgNome(x)} ${fD(x.dg.data)}: <b>${fN(mx.pr)}/${fN(mx.diag)} = ${fP(mx.prenhez)}</b>` : `${dgNome(x)} pendente`}${x.ressinc ? ` · ressinc.: ${x.ressinc === 'sim' ? 'sim' : 'não'}` : ''}</div></button>`; }).join('')}</div></div>
   <div class="acts">
-    ${pode('lote') ? `<button class="btn" data-go="loteForm" data-id="${h(l.id)}">Editar dados</button>` : ''}
-    ${pode('ia') && l.inseminadas > 0 ? `<button class="btn" data-act="regIA" data-id="${h(l.id)}">Corrigir IA</button>` : ''}
-    ${pode('dg') && l.dg ? `<button class="btn" data-go="dg" data-id="${h(l.id)}">Corrigir ${dgNome(l)}</button>` : ''}
-    ${pode('dg') && l.ressinc ? `<button class="btn" data-act="mudarDecisao" data-id="${h(l.id)}">Alterar decisão de ressinc.</button>` : ''}
-    ${pode('dgf') && rod(l) === 1 && l.dg && dgGeralLiberado() ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG geral</button>` : ''}
+    ${pode('editar') && podeAlterar(l) ? `<button class="btn" data-go="loteForm" data-id="${h(l.id)}">Editar dados</button>` : ''}
+    ${pode('ia') && l.inseminadas > 0 && podeAlterar(l) ? `<button class="btn" data-act="regIA" data-id="${h(l.id)}">Corrigir IA</button>` : ''}
+    ${pode('dg') && l.dg && podeAlterar(l) ? `<button class="btn" data-go="dg" data-id="${h(l.id)}">Corrigir ${dgNome(l)}</button>` : ''}
+    ${pode('dg') && l.ressinc && podeAlterar(l) && (!filhoDe(l) || pode('excluir')) ? `<button class="btn" data-act="mudarDecisao" data-id="${h(l.id)}">Alterar decisão de ressinc.</button>` : ''}
+    ${pode('dgf') && rod(l) === 1 && l.dg && dgGeralLiberado() && (!l.dgFinal || pode('corrigir')) ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG geral</button>` : ''}
     ${pode('enviar') && l.inseminadas > 0 ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="ia">Enviar resultado da IATF</button>` : ''}
     ${pode('enviar') && l.dg ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dg">Enviar resultado do ${dgNome(l)}</button>` : ''}
     ${pode('enviar') && l.dgFinal ? `<button class="btn ok" data-act="enviar" data-id="${h(l.id)}" data-v="dgf">Enviar resultado do DG geral</button>` : ''}
-    ${pode('excluir') ? `<button class="btn danger" data-act="excluirLote" data-id="${h(l.id)}">Excluir lote</button>` : ''}
+    ${podeExcluir(l) ? `<button class="btn danger" data-act="excluirLote" data-id="${h(l.id)}">Excluir lote</button>` : ''}
   </div>`;
 }
 function perguntaRessinc(l) {
@@ -537,9 +552,9 @@ function perguntaRessinc(l) {
 
 // ---------------- formulário de lote (inclui dados da ressincronização) ----------------
 function selRetiro(val) {
-  const lista = S.cfg.fazendas.map(f => ({v: f.sigla, t: `${f.nome} (${f.sigla})`}));
+  const lista = S.cfg.fazendas.filter(f => veRetiro(f.sigla)).map(f => ({v: f.sigla, t: `${f.nome} (${f.sigla})`}));
   if (val && !lista.some(x => x.v === val)) lista.push({v: val, t: val});
-  return opts(lista, val || '', 'Selecione o retiro');
+  return opts(lista, val || (meusRetiros() && lista.length === 1 ? lista[0].v : ''), 'Selecione o retiro');
 }
 function selProtocolo(val) {
   const lista = [...S.cfg.protocolos];
@@ -548,6 +563,8 @@ function selProtocolo(val) {
 }
 function vLoteForm() {
   const l = S.param ? porId(S.param) : null, novo = !l, rs = l && rod(l) > 1;
+  if (novo ? !pode('lote') : !(pode('editar') && podeAlterar(l)))
+    return `<div class="card"><h2>${novo ? 'Novo lote' : 'Editar lote'}</h2><p class="sub">${novo ? 'Seu usuário não tem permissão para cadastrar lotes.' : travado(l) ? 'Este lote já tem diagnóstico lançado e está travado. Para corrigir, fale com o administrador.' : 'Seu usuário não tem permissão para editar lotes.'}</p><div class="acts"><button class="btn" data-act="voltar">Voltar</button></div></div>`;
   const v = l || {nome: '', categoria: '', fazenda: '', estacao: S.cfg.estacao, carimbo: '', protocolo: '', implantadas: '', d0: hoje(), dataIA: addDias(hoje(), S.cfg.diasIA), inseminadas: ''};
   const orig = rs ? porId(l.origemId) : null;
   return `<form class="card" data-form="lote" novalidate>
@@ -600,6 +617,7 @@ function salvarLoteForm(f) {
   if ((o.inseminadas || 0) + (o.faltouIA || 0) > o.implantadas) e.push('Inseminadas + faltou IA não pode passar das implantadas.');
   if (o.dataIA && o.d0 && o.dataIA < o.d0) e.push('A data da IA não pode ser antes do D0.');
   if (S.lotes.some(x => x.id !== o.id && x.nome.trim().toLowerCase() === o.nome.toLowerCase())) e.push('Já existe um lote com esse nome.');
+  if (!veRetiro(o.fazenda)) e.push(o.fazenda ? `Você não tem acesso ao retiro ${o.fazenda}. Seus retiros: ${meusRetiros().join(', ')}.` : 'Escolha o retiro.');
   if (e.length) { err.innerHTML = e.map(h).join('<br>'); err.scrollIntoView({block: 'center'}); return; }
   if (o.fazenda && !S.cfg.fazendas.some(x => x.sigla === o.fazenda) && pode('cfg')) Dados.salvarCfg(Object.assign({}, S.cfg, {fazendas: [...S.cfg.fazendas, {sigla: o.fazenda, nome: o.fazenda}]}));
   Dados.salvar([o]); toast(old ? 'Lote salvo.' : 'Lote cadastrado.');
@@ -608,6 +626,7 @@ function salvarLoteForm(f) {
 
 // ---------------- IA rápida ----------------
 async function regIA(id) {
+  if (!podeAlterar(porId(id))) { toast('Lote travado: já tem diagnóstico lançado.'); return; }
   const l = porId(id), prev = l.dataIA || addDias(l.d0, S.cfg.diasIA);
   const r = await modal(`<form data-form="ia"><h2>Registrar IA · ${h(curto(l))}</h2><p class="sub">${fN(l.implantadas)} matrizes implantadas em ${fD(l.d0)}</p><div style="height:10px"></div>
     <label class="f"><span>Data da IA</span>${campoData('data', prev)}</label>
@@ -624,6 +643,7 @@ async function regIA(id) {
 function vDG() {
   const l = porId(S.param); if (!l) return '';
   const j = janelaDG(l), sit = situacaoDG(l);
+  if (l.dg && !podeAlterar(l)) return `<div class="card"><h2>${dgNome(l)} já lançado</h2><p class="sub">${h(l.nome)}</p><p class="help">Lote travado. Para corrigir o diagnóstico, fale com o administrador.</p><div class="acts"><button class="btn" data-act="voltar">Voltar</button></div></div>`;
   if (!l.dg && sit !== 'aberto') return `<div class="card"><h2>${dgNome(l)} fora do prazo</h2><p class="sub">${h(l.nome)}</p><p class="${sit === 'cedo' ? 'help' : 'err'}">${sit === 'cedo' ? `${dgNome(l)} liberado a partir de ${fD(j.ini)} (previsto ${fD(j.prev)}).` : `Prazo encerrado em ${fD(j.fim)}. O administrador pode ampliar a janela do DG em Configurações.`}</p><div class="acts"><button class="btn" data-act="voltar">Voltar</button></div></div>`;
   const d = l.dg || {data: hoje(), diagnosticadas: l.inseminadas || l.implantadas, prenhas: '', faltou: 0};
   return `<form class="card" data-form="dg" novalidate><h2>Diagnóstico de gestação ${rod(l)} (${dgNome(l)})</h2><p class="sub" style="overflow-wrap:anywhere">${h(l.nome)} · ${fN(l.inseminadas)} inseminadas em ${fD(l.dataIA)}</p><div style="height:12px"></div>
@@ -675,11 +695,12 @@ async function decidir(id, v) {
     inseminadas: null, dg: null, ressinc: null, dgFinal: null
   };
   Dados.salvar([Object.assign({}, l, {ressinc: 'sim', filhoId: fi.id}), fi]);
-  toast(`Lote ${fi.nome.split(' - ')[0]} criado com ${m.vaz} matrizes. Confira os dados da ressincronização.`);
-  go('loteForm', fi.id);
+  if (pode('editar')) { toast(`Lote ${fi.nome.split(' - ')[0]} criado com ${m.vaz} matrizes. Confira os dados da ressincronização.`); go('loteForm', fi.id); }
+  else { toast(`Lote ${fi.nome.split(' - ')[0]} criado com ${m.vaz} matrizes.`); irPara('lote', fi.id); }
 }
 async function mudarDecisao(id) {
   const l = porId(id), fi = filhoDe(l);
+  if (!podeAlterar(l)) { toast('Lote travado: só o administrador muda a decisão.'); return; }
   if (fi) {
     const desc = cadeia(fi);
     if (!await confirmar('Desfazer ressincronização?', `Para mudar a decisão, o lote ${fi.nome}${desc.length > 1 ? ' e os seguintes' : ''} será excluído (${desc.length} lote(s)).`, 'Excluir e desfazer', true)) return;
@@ -689,6 +710,7 @@ async function mudarDecisao(id) {
 }
 async function excluirLote(id) {
   const l = porId(id), desc = cadeia(l);
+  if (!podeExcluir(l)) { toast('Lote travado: já tem diagnóstico lançado.'); return; }
   if (!await confirmar('Excluir lote?', desc.length > 1 ? `Serão excluídos ${l.nome} e ${desc.length - 1} lote(s) de ressincronização ligados a ele.` : `O lote ${l.nome} será excluído.`, 'Excluir', true)) return;
   const pai = l.origemId ? porId(l.origemId) : null;
   Dados.excluir(desc.map(x => x.id));
@@ -726,11 +748,11 @@ function vDGFinal() {
   return `<form data-form="dgfinal" novalidate><div class="card"><h2>Diagnóstico final</h2><p class="sub">Marque os lotes, informe diagnosticadas e prenhas. Normalmente feito no lote original, com todas as matrizes do grupo (IATF, ressincronização e repasse).</p><div style="height:10px"></div>
     <label class="f"><span>Data do DG geral</span>${campoData('data', dt)}<small>A partir de ${fD(S.cfg.dataDGGeral)}, até hoje</small></label>
     <label class="check"><input type="checkbox" id="dgfTodos" ${todos ? 'checked' : ''}> Mostrar todos os lotes</label></div>
-    ${cand.length ? cand.map(l => { const fam = rod(l) === 1 ? familia(l) : null, on = !!l.dgFinal || l.id === sel;
-      return `<div class="dgf ${on ? 'on' : ''}" data-row="${h(l.id)}"><label class="check"><input type="checkbox" name="sel" value="${h(l.id)}" ${on ? 'checked' : ''}><b style="overflow-wrap:anywhere">${h(l.nome)}</b></label>
-      <div class="sub">${fam ? `${fN(fam.expostas)} expostas · ${fN(fam.prIATF)} prenhas na IATF (${fP(fam.acumulada)})` : `${rodNome(rod(l))} · ${fN(l.implantadas)} implantadas`}</div>
-      <div class="row3"><label><span class="sub">Diagnosticadas</span><input type="number" inputmode="numeric" name="d_${h(l.id)}" value="${h(l.dgFinal ? l.dgFinal.diagnosticadas : (fam ? fam.expostas : l.implantadas))}"></label>
-      <label><span class="sub">Prenhas</span><input type="number" inputmode="numeric" name="p_${h(l.id)}" value="${h(l.dgFinal ? l.dgFinal.prenhas : '')}"></label>
+    ${cand.length ? cand.map(l => { const fam = rod(l) === 1 ? familia(l) : null, on = !!l.dgFinal || l.id === sel, tr = !!l.dgFinal && !pode('corrigir'), dis = tr ? ' disabled' : '';
+      return `<div class="dgf ${on ? 'on' : ''}${tr ? ' trv' : ''}" data-row="${h(l.id)}"><label class="check"><input type="checkbox" name="sel" value="${h(l.id)}" ${on ? 'checked' : ''}${dis}><b style="overflow-wrap:anywhere">${h(l.nome)}</b></label>
+      <div class="sub">${fam ? `${fN(fam.expostas)} expostas · ${fN(fam.prIATF)} prenhas na IATF (${fP(fam.acumulada)})` : `${rodNome(rod(l))} · ${fN(l.implantadas)} implantadas`}${tr ? ` · <b>${ICO_TRAVA}já lançado (travado)</b>` : ''}</div>
+      <div class="row3"><label><span class="sub">Diagnosticadas</span><input type="number" inputmode="numeric" name="d_${h(l.id)}" value="${h(l.dgFinal ? l.dgFinal.diagnosticadas : (fam ? fam.expostas : l.implantadas))}"${dis}></label>
+      <label><span class="sub">Prenhas</span><input type="number" inputmode="numeric" name="p_${h(l.id)}" value="${h(l.dgFinal ? l.dgFinal.prenhas : '')}"${dis}></label>
       <div class="tx"><b data-tx="${h(l.id)}">—</b><span>Prenhez final</span></div></div></div>`; }).join('') : '<div class="card"><p class="sub">Nenhum grupo com IATF encerrada. Marque “Mostrar todos os lotes” para lançar mesmo assim.</p></div>'}
     <p class="help">Taxa de prenhez final = (prenhas finais ÷ diagnosticadas finais) × 100</p>
     <div class="err" id="fErr"></div>
@@ -745,7 +767,7 @@ posRender.dgfinal = () => {
   calc();
 };
 function salvarDGFinal(f) {
-  const ids = [...f.querySelectorAll('input[name=sel]:checked')].map(i => i.value), err = $('#fErr'), out = [];
+  const ids = [...f.querySelectorAll('input[name=sel]:checked:not(:disabled)')].map(i => i.value).filter(id => !porId(id).dgFinal || pode('corrigir')), err = $('#fErr'), out = [];
   if (!dgGeralLiberado()) { err.textContent = txtDGGeral() + '.'; return; }
   if (!f.data.value) { err.textContent = 'Informe a data do DG geral.'; return; }
   if (f.data.value < S.cfg.dataDGGeral) { err.textContent = `O DG geral só pode ter data a partir de ${fD(S.cfg.dataDGGeral)}.`; return; }
@@ -1099,7 +1121,7 @@ function salvarPerfis(f) {
 function vConfig() {
   const c = S.cfg, nuvemCfg = window.SUPABASE_CONFIG;
   const conta = S.modo === 'nuvem' && S.user
-    ? `<p><b>${h(S.user.nome)}</b> · ${h(S.user.login || S.user.email || '')}<br><span class="tag">${h(S.user.perfil)}</span></p><div class="acts">${pode('usu') ? '<button class="btn pri" data-go="usuarios">Usuários e acessos</button>' : ''}<button class="btn" data-act="trocarMinhaSenha">Trocar minha senha</button><button class="btn" data-act="sair">Sair</button></div>`
+    ? `<p><b>${h(S.user.nome)}</b> · ${h(S.user.login || S.user.email || '')}<br><span class="tag">${h(S.user.perfil)}</span> <span class="tag">${meusRetiros() ? 'Retiros: ' + h(meusRetiros().map(nomeFaz).join(', ')) : 'Todos os retiros'}</span></p><div class="acts">${pode('usu') ? '<button class="btn pri" data-go="usuarios">Usuários e acessos</button>' : ''}<button class="btn" data-act="trocarMinhaSenha">Trocar minha senha</button><button class="btn" data-act="sair">Sair</button></div>`
     : `<p class="sub">Modo local: os dados ficam só neste aparelho. Para testar os perfis de acesso, escolha um perfil abaixo.</p>
        <label class="f"><span>Perfil de teste</span><select id="perfilTeste">${opts(Object.keys(PERFIS), S.user.perfil)}</select><small>${h(PERFIS[S.user.perfil].d)}</small></label>`;
   return `<div class="card"><h2>Conta e perfil</h2>${conta}</div>
@@ -1133,7 +1155,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.9.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.10.0</p>`;
 }
 posRender.login = () => { const f = document.querySelector('form[data-form=login]'); if (f && f.usuario.value) f.senha.focus(); else if (f) f.usuario.focus(); };
 posRender.config = () => {
@@ -1236,6 +1258,17 @@ function checksPerm(perms, perfil, personalizado) {
     <p class="help" style="margin:-4px 0 6px">${perfil === 'Administrador' ? 'O Administrador pode tudo.' : 'Desmarcado: segue o perfil (Configurações → Perfis de acesso).'}</p>
     <div class="perms">${PERMS.map(([k, t]) => `<label class="check"><input type="checkbox" name="p_${k}" ${perfil === 'Administrador' || perms[k] ? 'checked' : ''} ${trava ? 'disabled' : ''}> ${h(t)}</label>`).join('')}</div>`;
 }
+function checksRetiros(sel, perfil) {
+  const todos = !sel || !sel.length, adm = perfil === 'Administrador';
+  return `<label class="check"><input type="checkbox" name="rTodos" ${todos || adm ? 'checked' : ''} ${adm ? 'disabled' : ''}> <b>Todos os retiros</b></label>
+    <p class="help" style="margin:-4px 0 6px">${adm ? 'O Administrador vê todos os retiros.' : 'Desmarque para escolher só alguns. A pessoa só vê e lança os lotes desses retiros.'}</p>
+    <div class="perms">${S.cfg.fazendas.map(f => `<label class="check"><input type="checkbox" name="r_${h(f.sigla)}" ${!todos && sel.includes(f.sigla) ? 'checked' : ''} ${todos || adm ? 'disabled' : ''}> ${h(f.nome)} (${h(f.sigla)})</label>`).join('')}</div>`;
+}
+const lerRetiros = f => f.perfil.value === 'Administrador' || f.rTodos.checked ? [] : S.cfg.fazendas.filter(x => f.elements['r_' + x.sigla] && f.elements['r_' + x.sigla].checked).map(x => x.sigla);
+function marcarRetiros(f) {
+  const adm = f.perfil.value === 'Administrador'; f.rTodos.disabled = adm; if (adm) f.rTodos.checked = true;
+  S.cfg.fazendas.forEach(x => { const c = f.elements['r_' + x.sigla]; if (c) c.disabled = adm || f.rTodos.checked; });
+}
 const lerPerms = f => !f.personalizar.checked || f.perfil.value === 'Administrador' ? {} : Object.fromEntries(PERMS.map(([k]) => [k, !!f.elements['p_' + k].checked]));
 function marcarPerms(f) {
   const adm = f.perfil.value === 'Administrador', pers = f.personalizar.checked && !adm, pp = permPerfil(f.perfil.value);
@@ -1253,6 +1286,7 @@ function vUsuarios() {
     <div class="row2"><label class="f"><span>Perfil</span><select name="perfil" data-preset>${opts(Object.keys(PERFIS).filter(p => p !== 'Administrador').concat('Administrador'), 'Técnico de campo')}</select></label>
     <label class="f"><span>Senha provisória</span><input type="text" name="senha" autocomplete="off" placeholder="mínimo 6 caracteres"></label></div>
     <div class="f"><span>O que pode ver e fazer</span>${checksPerm(permPerfil('Técnico de campo'), 'Técnico de campo', false)}</div>
+    <div class="f"><span>Retiros que pode acessar</span>${checksRetiros([], 'Técnico de campo')}</div>
     <p class="err" id="nErr"></p><button class="btn pri" type="submit">Criar usuário</button></form>
   <div class="sec"><h2>Usuários cadastrados (${lista.length})</h2></div>
   <div class="list">${lista.length ? lista.map(cartaoUsuario).join('') : '<p class="sub">Carregando…</p>'}</div>`;
@@ -1260,12 +1294,13 @@ function vUsuarios() {
 function cartaoUsuario(u) {
   const eu = u.id === S.user.uid, pers = Object.keys(u.permissoes || {}).length > 0, perms = pers ? u.permissoes : permPerfil(u.perfil);
   return `<form class="card" style="margin:0" data-form="usu" data-id="${h(u.id)}" novalidate>
-    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${h(u.nome)}</b><div class="sub">${u.login ? `Usuário: <b>${h(u.login)}</b>` : h(u.email || '')} · ${h(u.perfil)}</div></div>
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${h(u.nome)}</b><div class="sub">${u.login ? `Usuário: <b>${h(u.login)}</b>` : h(u.email || '')} · ${h(u.perfil)} · ${u.perfil === 'Administrador' || !(u.retiros || []).length ? 'todos os retiros' : 'retiros ' + h(u.retiros.join(', '))}</div></div>
     <div class="tags">${eu ? '<span class="tag">Você</span>' : ''}<span class="tag ${u.ativo ? 's-fin' : 's-dec'}">${u.ativo ? 'Acesso liberado' : 'Bloqueado'}</span>${u.troca_senha ? '<span class="tag s-agu">Ainda não fez o 1º acesso</span>' : ''}</div></div>
     ${eu ? '<p class="help">Seu próprio acesso não é alterado aqui, para você não se trancar fora. Para mudar a sua senha, use "Trocar minha senha" em Configurações.</p>' : `
     <div class="row2" style="margin-top:12px"><label class="f"><span>Nome</span><input type="text" name="nome" value="${h(u.nome)}"></label>
     <label class="f"><span>Perfil</span><select name="perfil" data-preset>${opts(Object.keys(PERFIS), u.perfil)}</select></label></div>
     <div class="f"><span>O que pode ver e fazer</span>${checksPerm(perms, u.perfil, pers)}</div>
+    <div class="f"><span>Retiros que pode acessar</span>${checksRetiros(u.retiros || [], u.perfil)}</div>
     <label class="check"><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''}> <b>Acesso liberado</b></label>
     <div class="acts"><button class="btn pri" type="submit">Salvar alterações</button><button type="button" class="btn" data-act="redefinirSenha" data-id="${h(u.id)}">Nova senha provisória</button><button type="button" class="btn" data-act="enviarAcesso" data-id="${h(u.id)}">Enviar link do app</button></div>`}
   </form>`;
@@ -1276,13 +1311,16 @@ async function criarUsuario(f) {
   if (!nome) { err.textContent = 'Informe o nome.'; return; }
   if (!/^[a-z0-9._-]{3,30}$/.test(login)) { err.textContent = 'Usuário: de 3 a 30 letras minúsculas, números, ponto, traço ou sublinhado (sem espaço e sem acento).'; return; }
   if (senha.length < 6) { err.textContent = 'A senha provisória precisa ter pelo menos 6 caracteres.'; return; }
+  const retiros = lerRetiros(f);
+  if (perfil !== 'Administrador' && !f.rTodos.checked && !retiros.length) { err.textContent = 'Marque pelo menos um retiro, ou "Todos os retiros".'; return; }
   if (!navigator.onLine) { err.textContent = 'Sem internet. O cadastro de usuários precisa de conexão.'; return; }
-  const {data, error} = await sb.rpc('gr_criar_usuario', {p_login: login, p_nome: nome, p_perfil: perfil, p_permissoes: lerPerms(f), p_senha: senha});
+  const {data, error} = await sb.rpc('gr_criar_usuario', {p_login: login, p_nome: nome, p_perfil: perfil, p_permissoes: lerPerms(f), p_senha: senha, p_retiros: retiros});
   if (error) { err.textContent = error.message; return; }
   await carregarUsuarios(); render(); toast(`Usuário ${login} criado.`); mostrarAcesso(data, senha);
 }
 async function salvarUsuario(f) {
-  const id = f.dataset.id, val = {nome: f.nome.value.trim(), perfil: f.perfil.value, permissoes: lerPerms(f), ativo: f.ativo.checked};
+  const id = f.dataset.id, val = {nome: f.nome.value.trim(), perfil: f.perfil.value, permissoes: lerPerms(f), ativo: f.ativo.checked, retiros: lerRetiros(f)};
+  if (val.perfil !== 'Administrador' && !f.rTodos.checked && !val.retiros.length) { toast('Marque pelo menos um retiro, ou "Todos os retiros".'); return; }
   if (!navigator.onLine) { toast('Sem internet. Alterar usuários precisa de conexão.'); return; }
   const {data, error} = await sb.from('gr_usuarios').update(val).eq('id', id).select();
   if (error || !data || !data.length) { toast('Não foi possível salvar: ' + (error ? error.message : 'sem permissão')); return; }
@@ -1356,7 +1394,7 @@ async function puxar() {
   const pend = fila(), ups = new Map(pend.filter(x => x.op === 'up').map(x => [x.id, x])), dels = new Set(pend.filter(x => x.op === 'del').map(x => x.id));
   const serv = data.map(deLinha).filter(l => !dels.has(l.id) && !ups.has(l.id));
   const locais = S.lotes.filter(l => ups.has(l.id));
-  S.lotes = serv.concat(locais); gravarCache();
+  S.lotes = serv.concat(locais); filtrarRetiros(); gravarCache();
   const c = await sb.from('gr_config').select('cfg').eq('id', 1).maybeSingle();
   if (c.data && c.data.cfg && !pend.some(x => x.op === 'cfg')) { S.cfg = Object.assign(JSON.parse(JSON.stringify(CFG0)), c.data.cfg); ls.set(K_CFGN, S.cfg); }
   if (pode('usu')) await carregarUsuarios();
@@ -1404,12 +1442,13 @@ async function entrarComSessao(sessao) {
     else if (error && !S.user) { S.view = 'login'; render(); toast('Não foi possível confirmar o acesso: ' + error.message); return; }
   }
   if (!S.user) { S.view = 'login'; render(); toast('Sem internet: o primeiro acesso precisa de conexão.'); return; }
+  filtrarRetiros();
   if (!S.user.ativo) { S.view = 'espera'; render(); return; }
   if (S.user.troca_senha) { S.view = 'trocaSenha'; render(); return; }
   iniciarDados();
 }
 function definirUsuario(uid, email, d) {
-  S.user = {uid, email, nome: d.nome, login: d.login, perfil: d.perfil, ativo: d.ativo, troca_senha: !!d.troca_senha, permissoes: d.permissoes || {}};
+  S.user = {uid, email, nome: d.nome, login: d.login, perfil: d.perfil, ativo: d.ativo, troca_senha: !!d.troca_senha, permissoes: d.permissoes || {}, retiros: d.retiros || []};
   ls.set(K_PERFIL, Object.assign({}, d, {id: uid}));
 }
 function iniciarDados() {
@@ -1419,9 +1458,10 @@ function iniciarDados() {
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_lotes'}, puxarLogo)
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_config'}, puxarLogo)
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_usuarios'}, async p => {
-      if (p.new && p.new.id === S.user.uid) { const antes = JSON.stringify([S.user.perfil, S.user.ativo, S.user.troca_senha, S.user.permissoes]);
+      if (p.new && p.new.id === S.user.uid) { const antes = JSON.stringify([S.user.perfil, S.user.ativo, S.user.troca_senha, S.user.permissoes, S.user.retiros]), retAntes = JSON.stringify(S.user.retiros);
         definirUsuario(S.user.uid, S.user.email, p.new);
-        if (antes !== JSON.stringify([S.user.perfil, S.user.ativo, S.user.troca_senha, S.user.permissoes])) {
+        if (retAntes !== JSON.stringify(S.user.retiros)) { filtrarRetiros(); puxar(); }
+        if (antes !== JSON.stringify([S.user.perfil, S.user.ativo, S.user.troca_senha, S.user.permissoes, S.user.retiros])) {
           S.view = !S.user.ativo ? 'espera' : S.user.troca_senha ? 'trocaSenha' : (['espera', 'trocaSenha'].includes(S.view) ? 'inicio' : S.view); S.pilha = []; render(); toast('Seu acesso foi atualizado pelo administrador.'); } }
       if (pode('usu')) { await carregarUsuarios(); if (S.view === 'usuarios') render(); } })
     .subscribe();
@@ -1551,6 +1591,7 @@ document.addEventListener('change', e => {
   if (t.id === 'fIniFaz') { S.fIni.fazenda = t.value; render(); }
   if (t.dataset.fr) { S.fRel[t.dataset.fr] = t.value; render(); }
   if ((t.dataset.preset !== undefined || t.name === 'personalizar') && t.form && t.form.elements.personalizar) marcarPerms(t.form);
+  if ((t.dataset.preset !== undefined || t.name === 'rTodos') && t.form && t.form.elements.rTodos) marcarRetiros(t.form);
 });
 document.addEventListener('input', e => {
   const t = e.target; if (!t.classList || !t.classList.contains('dt-txt')) return;
@@ -1585,5 +1626,5 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
   S.sync = {estado: 'local', pend: 0};
   render();
 })();
-window.__IATF = {S, met, agreg, familia, nomeRessinc, analisarNome, relatorio, eventos, juntar};
+window.__IATF = {S, met, agreg, familia, nomeRessinc, analisarNome, relatorio, eventos, juntar, go};
 }
