@@ -34,7 +34,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 <style>
 .top{position:sticky;top:0;z-index:20;background:var(--pri);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
 .top .back{width:40px;height:40px;border:0;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;font-size:22px;cursor:pointer;flex:none}
-.top h1{font-size:18px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .tt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.top h1{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .tt small{font-size:12.5px;opacity:.82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.top .tt small[hidden]{display:none}
 .top .logo{width:34px;height:34px;flex:none;border-radius:8px}
 .pill{font-size:12px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.14);white-space:nowrap;display:flex;align-items:center;gap:6px;border:0;color:#fff;cursor:pointer}
 .pill i{width:8px;height:8px;border-radius:50%;background:#b7c1b9;display:block}
@@ -57,7 +60,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:1180px
 <header class="top" id="top">
   <button class="back" id="btVoltar" hidden aria-label="Voltar">‹</button>
   <img class="logo" id="logo" src="icons/icon-192.png" alt="">
-  <h1 id="titulo">Gestão Reprodutiva IATF</h1>
+  <div class="tt"><h1 id="titulo">Gestão Reprodutiva IATF</h1><small id="subtitulo" hidden></small></div>
   <button class="pill" id="sync" data-go="config" title="Situação dos dados"><i></i><span>Modo local</span></button>
   <button class="menu" data-go="config" aria-label="Configurações"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
@@ -292,7 +295,7 @@ const PERFIS = {
   'Operador':      {lote:1, ia:1, dg:0, excluir:0, rel:0, cfg:0, usu:0, d:'Cadastra lotes e registra IA no campo'}
 };
 const CFG0 = {
-  estacao: '26/27', diasRetirada: 8, diasIA: 10, diasDG: 30, diasDGFinal: 60, dataDGGeral: '', dgAntes: 2, dgDepois: 5,
+  nomeFazenda: '', estacao: '26/27', diasRetirada: 8, diasIA: 10, diasDG: 30, diasDGFinal: 60, dataDGGeral: '', dgAntes: 2, dgDepois: 5,
   fazendas: [{sigla: 'AF', nome: 'Água Funda'}, {sigla: 'PO', nome: 'Pontal'}],
   protocolos: ['P4 + BE 8 dias', 'P4 + BE 9 dias', 'J-Synch 6 dias']
 };
@@ -348,6 +351,7 @@ function curto(l) {
   const base = m ? m[1].replace(/\s+/g, '') : (l.nome || '').slice(0, 12);
   return l.fazenda ? base + ' ' + l.fazenda : base;
 }
+const nomeFazenda = () => String(S.cfg.nomeFazenda || '').trim();
 const nomeFaz = s => { const f = S.cfg.fazendas.find(x => x.sigla === s); return f ? f.nome : (s || '—'); };
 
 const porId = id => S.lotes.find(l => l.id === id);
@@ -524,6 +528,7 @@ function atualizarTopo() {
   let t = TITULOS[S.view] || 'Gestão Reprodutiva IATF';
   if (S.view === 'lote' && porId(S.param)) t = curto(porId(S.param));
   $('#titulo').textContent = t;
+  const nf = nomeFazenda(); $('#subtitulo').textContent = nf; $('#subtitulo').hidden = !nf;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === S.view));
   $('#nav').hidden = S.view === 'login';
   const p = $('#sync'), s = S.sync;
@@ -583,7 +588,7 @@ function vInicio() {
   ];
   return `${bannerExemplo()}
   <div class="filtros"><select id="fIniEst" aria-label="Estação">${opts(estacoes().map(e => ({v: e, t: 'Estação ' + e})), f.estacao, 'Estação: todas')}</select>
-  <select id="fIniFaz" aria-label="Fazenda">${opts(fazendasUsadas().map(s => ({v: s, t: nomeFaz(s)})), f.fazenda, 'Fazenda: todas')}</select></div>
+  <select id="fIniFaz" aria-label="Retiro">${opts(fazendasUsadas().map(s => ({v: s, t: nomeFaz(s)})), f.fazenda, 'Retiro: todos')}</select></div>
   <div class="card"><div class="hero"><div><span class="sub">Taxa acumulada da estação</span><div class="big">${fP(a.acumulada)}</div>
     <span class="sub">${fN(a.pr)} prenhas por IATF de ${fN(a.expostas)} expostas${a.final != null ? ` · DG final ${fP(a.final)}` : ''}</span></div>
     <div class="funil">${linFun.join('')}</div></div></div>
@@ -611,7 +616,7 @@ function painelAnalitico(lotes) {
   const rk = ranking(lotes).slice(0, 5);
   return `<div class="sec"><h2>Painel analítico</h2></div><div class="grid2">
     <div class="card"><h2>Resultado das matrizes expostas</h2><p class="sub">Destino das fêmeas da estação até agora</p><div class="chart"><canvas id="c5"></canvas></div></div>
-    <div class="card"><h2>Comparação entre fazendas</h2><div class="chart"><canvas id="c6"></canvas></div></div>
+    <div class="card"><h2>Comparação entre retiros</h2><div class="chart"><canvas id="c6"></canvas></div></div>
     <div class="card"><h2>Ranking dos melhores lotes</h2><p class="sub">Maior taxa de prenhez no DG (mínimo 10 diagnosticadas)</p>
       ${rk.length ? `<div class="rk">${rk.map((x, i) => `<div data-go="lote" data-id="${h(x.l.id)}" style="cursor:pointer"><i>${i + 1}º</i><span class="n">${h(x.l.nome)}<small>${h(x.l.categoria)} · ${rodCurto(rod(x.l))} · ${fN(x.m.pr)}/${fN(x.m.diag)}</small></span><b>${fP(x.m.prenhez)}</b></div>`).join('')}</div>` : '<p class="sub">Aparece após os primeiros diagnósticos.</p>'}</div>
     <div class="card"><h2>Eficiência de cada protocolo</h2><div class="scroll"><table class="tb"><thead><tr><th>Protocolo</th><th>Lotes</th><th>Insem.</th><th>Serviço</th><th>Concepção</th><th>Prenhez</th></tr></thead><tbody>
@@ -686,7 +691,7 @@ function vLotes() {
   ls_ = ls_.filter(l => { const s = status(l);
     return fs === 'todos' || (fs === 'ativos' && ATIVOS.includes(s)) || (fs === 'ressinc' && rod(l) > 1 && ATIVOS.includes(s)) || (fs === 'encerrado' && ['encerrado', 'finalizado', 'ressinc'].includes(s)) || s === fs; });
   ls_ = ordenarFamilias(ls_);
-  return `${bannerExemplo()}<input type="search" id="busca" placeholder="Buscar lote, fazenda, categoria…" value="${h(S.busca)}" aria-label="Buscar" style="margin-bottom:10px">
+  return `${bannerExemplo()}<input type="search" id="busca" placeholder="Buscar lote, retiro, categoria…" value="${h(S.busca)}" aria-label="Buscar" style="margin-bottom:10px">
   <div class="chips">${FL.map(([k, t]) => `<button data-act="filtroSt" data-v="${k}" class="${fs === k ? 'on' : ''}">${t}</button>`).join('')}</div>
   <div class="list">${ls_.length ? ls_.map(itemLote).join('') : '<p class="sub">Nenhum lote neste filtro.</p>'}</div>`;
 }
@@ -774,7 +779,7 @@ function vLoteForm() {
     ${rs ? `<p class="sub">Herdado de ${h(orig ? orig.nome : 'lote de origem')}: ${h(l.categoria)} · ${h(nomeFaz(l.fazenda))} · estação ${h(l.estacao)}</p>` : '<p class="sub">Campos com * são obrigatórios. Datas de IA e DG são calculadas pelo D0 e podem ser ajustadas.</p>'}
     <div style="height:12px"></div>
     <label class="f"><span>Nome do lote <em>*</em></span><input type="text" name="nome" id="fNome" value="${h(v.nome)}" placeholder="Lt03 - AF - Mult. Cr10 EM 26/27" autocomplete="off" required>
-      <small>${rs ? 'Lote de ressincronização: o R vem logo após o número.' : 'Ao digitar no padrão Lt03 - AF - Mult. Cr10 EM 26/27, o app preenche fazenda, categoria, carimbo e estação.'}</small></label>
+      <small>${rs ? 'Lote de ressincronização: o R vem logo após o número.' : 'Ao digitar no padrão Lt03 - AF - Mult. Cr10 EM 26/27, o app preenche retiro, categoria, carimbo e estação.'}</small></label>
     ${rs ? '' : `
     <div class="f"><span>Categoria animal <em>*</em></span><div class="seg">${CATS.map(c => `<label><input type="radio" name="categoria" value="${h(c)}"${v.categoria === c ? ' checked' : ''}><span>${h(c)}</span></label>`).join('')}</div></div>
     <div class="row2"><label class="f"><span>Retiro</span><select name="fazenda" id="fFaz">${selRetiro(v.fazenda)}</select></label>
@@ -989,13 +994,13 @@ function vAgenda() {
 }
 
 // ---------------- RELATÓRIOS ----------------
-const RELS = {lote: 'Resultado por lote', categoria: 'Resultado por categoria', estacao: 'Resultado da estação', ressinc: 'Resultado das ressincronizações', ranking: 'Ranking de lotes', fazenda: 'Comparação entre fazendas'};
+const RELS = {lote: 'Resultado por lote', categoria: 'Resultado por categoria', estacao: 'Resultado da estação', ressinc: 'Resultado das ressincronizações', ranking: 'Ranking de lotes', fazenda: 'Comparação entre retiros'};
 function relatorio(tipo, lotes) {
   const P = v => v == null ? '' : +v.toFixed(1);
   if (tipo === 'lote') {
     const rs = raizes(lotes).filter(r => lotes.includes(r)).sort((a, b) => natural(a.fazenda + a.nome, b.fazenda + b.nome));
     const maxR = Math.max(1, ...rs.map(r => cadeia(r).length));
-    const cols = ['Lote', 'Fazenda', 'Categoria', 'Implantadas', 'Inseminadas', 'T. serviço %', 'Prenhas DG1', 'Taxa DG1 %'];
+    const cols = ['Lote', 'Retiro', 'Categoria', 'Implantadas', 'Inseminadas', 'T. serviço %', 'Prenhas DG1', 'Taxa DG1 %'];
     for (let i = 2; i <= maxR; i++) cols.push(`Implant. R${i - 1}`, `Insem. R${i - 1}`, `Prenhas DG${i}`, `Taxa DG${i} %`);
     cols.push('Prenhas acumuladas', 'Taxa acumulada %', 'Prenhas final', 'Taxa final %');
     const linhas = rs.map(r => { const f = familia(r), m0 = f.ms[0];
@@ -1009,7 +1014,7 @@ function relatorio(tipo, lotes) {
   }
   if (tipo === 'categoria' || tipo === 'fazenda' || tipo === 'estacao') {
     const chave = tipo === 'categoria' ? l => l.categoria : tipo === 'fazenda' ? l => nomeFaz(l.fazenda) : l => 'Estação ' + (l.estacao || '—');
-    const cols = [tipo === 'categoria' ? 'Categoria' : tipo === 'fazenda' ? 'Fazenda' : 'Estação', 'Lotes', 'Expostas', 'Implant. total', 'Inseminações', 'T. serviço %', 'Diagnosticadas', 'Prenhas', 'T. concepção %', 'T. prenhez %', 'Prenhez DG1 %', 'Prenhez ressinc. %', 'T. acumulada %', 'Prenhas final', 'T. final %'];
+    const cols = [tipo === 'categoria' ? 'Categoria' : tipo === 'fazenda' ? 'Retiro' : 'Estação', 'Lotes', 'Expostas', 'Implant. total', 'Inseminações', 'T. serviço %', 'Diagnosticadas', 'Prenhas', 'T. concepção %', 'T. prenhez %', 'Prenhez DG1 %', 'Prenhez ressinc. %', 'T. acumulada %', 'Prenhas final', 'T. final %'];
     const lin = g => { const a = agreg(g); return [a.n, a.expostas, a.implTot, a.insTot, P(a.servico), a.diag, a.pr, P(a.concepcao), P(a.prenhez), P(agreg(g.filter(l => rod(l) === 1)).prenhez), P(agreg(g.filter(l => rod(l) > 1)).prenhez), P(a.acumulada), a.fd ? a.fp : '', P(a.final)]; };
     return {titulo: RELS[tipo], cols, linhas: agrupar(lotes, chave).map(([k, g]) => [k, ...lin(g)]), total: ['TOTAL', ...lin(lotes)]};
   }
@@ -1022,11 +1027,11 @@ function relatorio(tipo, lotes) {
     return {titulo: RELS.ressinc, cols, linhas, total: ['TOTAL', '', '', '', a.implTot, '', '', '', a.insTot, P(a.servico), a.diag, a.pr, P(a.concepcao), P(a.prenhez)]};
   }
   if (tipo === 'ranking') {
-    return {titulo: RELS.ranking, cols: ['Posição', 'Lote', 'Rodada', 'Categoria', 'Fazenda', 'Inseminadas', 'Diagnosticadas', 'Prenhas', 'T. concepção %', 'T. prenhez %'],
+    return {titulo: RELS.ranking, cols: ['Posição', 'Lote', 'Rodada', 'Categoria', 'Retiro', 'Inseminadas', 'Diagnosticadas', 'Prenhas', 'T. concepção %', 'T. prenhez %'],
       linhas: ranking(lotes).map((x, i) => [i + 1 + 'º', x.l.nome, rodCurto(rod(x.l)), x.l.categoria, nomeFaz(x.l.fazenda), x.m.ins, x.m.diag, x.m.pr, P(x.m.concepcao), P(x.m.prenhez)])};
   }
 }
-const descFiltro = f => [f.fazenda && 'Fazenda: ' + nomeFaz(f.fazenda), f.estacao && 'Estação: ' + f.estacao, f.categoria && 'Categoria: ' + f.categoria,
+const descFiltro = f => [f.fazenda && 'Retiro: ' + nomeFaz(f.fazenda), f.estacao && 'Estação: ' + f.estacao, f.categoria && 'Categoria: ' + f.categoria,
   f.lote && porId(f.lote) && 'Lote: ' + porId(f.lote).nome, (f.de || f.ate) && `D0 de ${f.de ? fD(f.de) : '...'} a ${f.ate ? fD(f.ate) : '...'}`].filter(Boolean).join(' · ') || 'Todos os lotes';
 
 function vRelatorios() {
@@ -1034,7 +1039,7 @@ function vRelatorios() {
   if (!S.lotes.length) return vVazio();
   const f = S.fRel, lotes = filtrar(f), r = relatorio(S.relTipo, lotes), a = agreg(lotes);
   return `<div class="card"><h2>Filtros</h2><div style="height:8px"></div>
-    <div class="row2"><label class="f"><span>Fazenda</span><select data-fr="fazenda">${opts(fazendasUsadas().map(s => ({v: s, t: nomeFaz(s)})), f.fazenda, 'Todas')}</select></label>
+    <div class="row2"><label class="f"><span>Retiro</span><select data-fr="fazenda">${opts(fazendasUsadas().map(s => ({v: s, t: nomeFaz(s)})), f.fazenda, 'Todos')}</select></label>
     <label class="f"><span>Estação de monta</span><select data-fr="estacao">${opts(estacoes(), f.estacao, 'Todas')}</select></label></div>
     <div class="row2"><label class="f"><span>Categoria</span><select data-fr="categoria">${opts(CATS, f.categoria, 'Todas')}</select></label>
     <label class="f"><span>Lote</span><select data-fr="lote">${opts(ordenarFamilias(raizes(S.lotes)).map(l => ({v: l.id, t: curto(l)})), f.lote, 'Todos')}</select></label></div>
@@ -1074,16 +1079,16 @@ async function exportarExcel() {
     await carregar('vendor/xlsx.core.min.js');
     const lotes = filtrar(S.fRel), wb = XLSX.utils.book_new(), a = agreg(lotes);
     const add = (nome, aoa) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = aoa[0].map((_, i) => ({wch: Math.min(42, Math.max(10, ...aoa.map(r => String(r[i] ?? '').length + 2)))})); XLSX.utils.book_append_sheet(wb, ws, nome); };
-    add('Resumo', [['Gestão Reprodutiva IATF — Resumo'], ['Filtros', descFiltro(S.fRel)], ['Gerado em', fD(hoje())], [],
+    add('Resumo', [['Gestão Reprodutiva IATF — Resumo'], ['Fazenda', nomeFazenda() || '—'], ['Filtros', descFiltro(S.fRel)], ['Gerado em', fD(hoje())], [],
       ['Indicador', 'Valor', 'Fórmula'], ['Lotes', a.n, ''], ['Matrizes expostas (implantadas IATF inicial)', a.expostas, ''], ['Implantações totais (com ressinc.)', a.implTot, ''],
       ['Inseminações', a.insTot, ''], ['Diagnosticadas', a.diag, ''], ['Prenhas', a.pr, ''],
       ['Taxa de serviço %', r1(a.servico), 'Inseminadas ÷ Implantadas × 100'], ['Taxa de concepção %', r1(a.concepcao), 'Prenhas ÷ Inseminadas × 100'],
       ['Taxa de prenhez %', r1(a.prenhez), 'Prenhas ÷ Diagnosticadas × 100'], ['Taxa acumulada da estação %', r1(a.acumulada), 'Prenhas totais ÷ Fêmeas expostas × 100'],
       ['Prenhas no DG final', a.fd ? a.fp : '', ''], ['Taxa de prenhez final %', r1(a.final), 'Prenhas finais ÷ Diagnosticadas finais × 100']]);
-    const abas = {lote: 'Por lote', categoria: 'Por categoria', estacao: 'Estação', ressinc: 'Ressincronizações', ranking: 'Ranking', fazenda: 'Fazendas'};
+    const abas = {lote: 'Por lote', categoria: 'Por categoria', estacao: 'Estação', ressinc: 'Ressincronizações', ranking: 'Ranking', fazenda: 'Retiros'};
     for (const [k, nm] of Object.entries(abas)) { const r = relatorio(k, lotes); add(nm, [r.cols, ...r.linhas, ...(r.total && r.linhas.length ? [r.total] : [])]); }
     const L = ordenarFamilias(lotes);
-    add('Lotes', [['id', 'nome_lote', 'fazenda', 'estacao', 'categoria', 'carimbo', 'protocolo', 'rodada', 'lote_origem', 'quantidade_implantada', 'data_d0', 'data_ia', 'quantidade_inseminada', 'status'],
+    add('Lotes', [['id', 'nome_lote', 'retiro', 'estacao', 'categoria', 'carimbo', 'protocolo', 'rodada', 'lote_origem', 'quantidade_implantada', 'data_d0', 'data_ia', 'quantidade_inseminada', 'status'],
       ...L.map(l => [l.id, l.nome, l.fazenda, l.estacao, l.categoria, l.carimbo, l.protocolo, rod(l), l.origemId ? (porId(l.origemId) || {}).nome || '' : '', l.implantadas, fD(l.d0), fD(l.dataIA), l.inseminadas ?? '', ST[status(l)].t])]);
     add('DG1', [['lote_id', 'lote', 'data_dg1', 'qtd_diagnosticada', 'qtd_prenha', 'qtd_vazia', 'taxa_prenhez_%'], ...L.filter(l => rod(l) === 1 && l.dg).map(l => { const m = met(l); return [l.id, l.nome, fD(l.dg.data), m.diag, m.pr, m.vaz, r1(m.prenhez)]; })]);
     add('Ressincronizacao', [['id', 'lote_origem', 'lote_ressincronizado', 'data_d0', 'qtd_implantada', 'data_ia', 'qtd_inseminada'], ...L.filter(l => rod(l) > 1).map(l => [l.id, (porId(l.origemId) || {}).nome || '', l.nome, fD(l.d0), l.implantadas, fD(l.dataIA), l.inseminadas ?? ''])]);
@@ -1100,7 +1105,7 @@ async function exportarPDF(todos) {
     await carregar('vendor/jspdf.umd.min.js'); await carregar('vendor/jspdf.plugin.autotable.min.js');
     const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4'});
     const lotes = filtrar(S.fRel), a = agreg(lotes), W = doc.internal.pageSize.getWidth();
-    const cab = () => { doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 18, 'F'); doc.setTextColor(255); doc.setFontSize(14); doc.text('Gestão Reprodutiva IATF', 12, 11.5);
+    const cab = () => { doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 18, 'F'); doc.setTextColor(255); doc.setFontSize(14); doc.text('Gestão Reprodutiva IATF' + (nomeFazenda() ? '  ·  ' + nomeFazenda() : ''), 12, 11.5);
       doc.setFontSize(9); doc.text('Gerado em ' + fD(hoje()), W - 12, 11.5, {align: 'right'}); doc.setTextColor(20); };
     cab(); doc.setFontSize(10); doc.text(descFiltro(S.fRel), 12, 26);
     doc.autoTable({startY: 30, head: [['Taxa de serviço', 'Taxa de concepção', 'Taxa de prenhez', 'Taxa acumulada', 'Expostas', 'Inseminações', 'Prenhas', 'DG final']],
@@ -1144,7 +1149,7 @@ function textoResultado(ids, tipo) {
     return [`*${nomeDG(l, tipo)} · ${l.nome}*`, `Retiro: ${nomeFaz(l.fazenda)} · ${l.categoria}${l.estacao ? ' · EM ' + l.estacao : ''}`, `Data do ${nomeDG(l, tipo)}: ${fD(dt)}`, '',
       ...linhasIndicadores(l, tipo).map(([k, v]) => `${k}: *${v}*`)].join('\n');
   });
-  return ['*Gestão Reprodutiva IATF*', '', blocos.join('\n\n────────\n\n'), '', `Enviado por ${S.user ? S.user.nome : ''} em ${fD(hoje())}`].join('\n');
+  return ['*Gestão Reprodutiva IATF*', ...(nomeFazenda() ? [`Fazenda: *${nomeFazenda()}*`] : []), '', blocos.join('\n\n────────\n\n'), '', `Enviado por ${S.user ? S.user.nome : ''} em ${fD(hoje())}`].join('\n');
 }
 function compartilhar(ids, tipo) {
   const ls_ = ids.map(porId).filter(l => l && (tipo === 'dgf' ? l.dgFinal : l.dg)); if (!ls_.length) return;
@@ -1172,6 +1177,9 @@ function desenharResultado(l, tipo) {
   x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#00003C'; x.fillRect(0, 0, W, 150);
   x.fillStyle = '#ffffff'; x.font = `700 40px ${F}`; x.fillText('Gestão Reprodutiva IATF', P, 68);
+  if (nomeFazenda()) { const larg = W - 2 * P - x.measureText('Gestão Reprodutiva IATF').width - 40; let tam = 34; x.font = `700 ${tam}px ${F}`;
+    while (x.measureText(nomeFazenda()).width > larg && tam > 20) { tam -= 2; x.font = `700 ${tam}px ${F}`; }
+    x.textAlign = 'right'; x.fillText(nomeFazenda(), W - P, 66, larg); x.textAlign = 'left'; }
   x.font = `400 28px ${F}`; x.fillText(`Resultado do ${nomeDG(l, tipo)} · ${fD(dt)}`, P, 116);
   x.textAlign = 'right'; x.fillText(`EM ${l.estacao || ''}`, W - P, 116); x.textAlign = 'left';
   x.fillStyle = '#14172B'; x.font = fTit; tit.forEach((t, i) => x.fillText(t, P, yTit + i * 60));
@@ -1228,7 +1236,7 @@ async function pdfLotes(ids, tipo, bt) {
     ids.map(porId).filter(Boolean).forEach((l, i) => {
       if (i) doc.addPage();
       const m = met(l), fam = familia(raiz(l)), dt = tipo === 'dgf' ? l.dgFinal.data : l.dg.data;
-      doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 22, 'F'); doc.setTextColor(255); doc.setFontSize(15); doc.text('Gestão Reprodutiva IATF', 14, 10);
+      doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 22, 'F'); doc.setTextColor(255); doc.setFontSize(15); doc.text('Gestão Reprodutiva IATF', 14, 10); if (nomeFazenda()) { doc.setFontSize(12); doc.text(nomeFazenda(), W - 14, 10, {align: 'right'}); }
       doc.setFontSize(10); doc.text(`Resultado do ${nomeDG(l, tipo)} · ${fD(dt)}`, 14, 17); doc.text('Gerado em ' + fD(hoje()), W - 14, 17, {align: 'right'});
       doc.setTextColor(20); doc.setFontSize(15); const tl = doc.splitTextToSize(l.nome, W - 28); doc.text(tl, 14, 33);
       let y = 33 + tl.length * 6.5; doc.setFontSize(10); doc.setTextColor(90);
@@ -1272,7 +1280,8 @@ function vConfig() {
     : `<p class="sub">Modo local: os dados ficam só neste aparelho. Para testar os perfis de acesso, escolha um perfil abaixo.</p>
        <label class="f"><span>Perfil de teste</span><select id="perfilTeste">${opts(Object.keys(PERFIS), S.user.perfil)}</select><small>${h(PERFIS[S.user.perfil].d)}</small></label>`;
   return `<div class="card"><h2>Conta e perfil</h2>${conta}</div>
-  ${pode('cfg') ? `<form class="card" data-form="cfg"><h2>Estação e protocolo padrão</h2><div style="height:10px"></div>
+  ${pode('cfg') ? `<form class="card" data-form="cfg"><h2>Fazenda, estação e protocolo</h2><div style="height:10px"></div>
+    <label class="f"><span>Nome da fazenda</span><input type="text" name="nomeFazenda" maxlength="60" value="${h(c.nomeFazenda || '')}" placeholder="Ex.: Fazenda JS Rural"><small>Aparece no topo do app, nos PDFs, nas imagens JPG e nas mensagens.</small></label>
     <div class="row2"><label class="f"><span>Estação de monta atual</span><input type="text" name="estacao" value="${h(c.estacao)}"></label>
     <label class="f"><span>Retirada do implante (dia)</span><input type="number" name="diasRetirada" value="${h(c.diasRetirada)}"></label></div>
     <div class="row2"><label class="f"><span>IATF (dias após D0)</span><input type="number" name="diasIA" value="${h(c.diasIA)}"></label>
@@ -1283,7 +1292,7 @@ function vConfig() {
     <label class="f"><span>DG1/DG2: dias depois do previsto</span><input type="number" name="dgDepois" min="0" value="${h(c.dgDepois ?? 5)}"></label></div>
     <p class="help" style="margin:-6px 0 14px">DG1 e DG2 só podem ser lançados dentro desta janela em volta da data prevista (IA + ${h(c.diasDG)} dias).</p>
     <label class="f"><span>DG geral previsto, se não houver data (dias após a última IA)</span><input type="number" name="diasDGFinal" value="${h(c.diasDGFinal)}"></label>
-    <label class="f"><span>Fazendas / retiros (um por linha: SIGLA = Nome)</span><textarea name="fazendas">${h(c.fazendas.map(f => f.sigla + ' = ' + f.nome).join('\n'))}</textarea></label>
+    <label class="f"><span>Retiros (um por linha: SIGLA = Nome)</span><textarea name="fazendas">${h(c.fazendas.map(f => f.sigla + ' = ' + f.nome).join('\n'))}</textarea></label>
     <label class="f"><span>Protocolos (um por linha)</span><textarea name="protocolos">${h(c.protocolos.join('\n'))}</textarea></label>
     <button class="btn pri" type="submit">Salvar configurações</button></form>` : ''}
   <div class="card"><h2>Nuvem (Supabase)</h2>
@@ -1300,7 +1309,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.4.0</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.5.0</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
@@ -1309,7 +1318,7 @@ posRender.config = () => {
 };
 function salvarCfgForm(f) {
   const n = k => num(f[k].value);
-  const cfg = Object.assign({}, S.cfg, {estacao: f.estacao.value.trim(), diasRetirada: n('diasRetirada') ?? 8, diasIA: n('diasIA') ?? 10, diasDG: n('diasDG') ?? 30, diasDGFinal: n('diasDGFinal') ?? 60, dataDGGeral: f.dataDGGeral.value, dgAntes: n('dgAntes') ?? 2, dgDepois: n('dgDepois') ?? 5,
+  const cfg = Object.assign({}, S.cfg, {nomeFazenda: f.nomeFazenda.value.trim(), estacao: f.estacao.value.trim(), diasRetirada: n('diasRetirada') ?? 8, diasIA: n('diasIA') ?? 10, diasDG: n('diasDG') ?? 30, diasDGFinal: n('diasDGFinal') ?? 60, dataDGGeral: f.dataDGGeral.value, dgAntes: n('dgAntes') ?? 2, dgDepois: n('dgDepois') ?? 5,
     fazendas: f.fazendas.value.split('\n').map(x => x.trim()).filter(Boolean).map(x => { const [s, ...r] = x.split('='); return {sigla: s.trim().toUpperCase(), nome: (r.join('=').trim() || s.trim())}; }),
     protocolos: f.protocolos.value.split('\n').map(x => x.trim()).filter(Boolean)});
   Dados.salvarCfg(cfg); toast('Configurações salvas.'); render();
@@ -1351,7 +1360,7 @@ function exemplo() {
 
 // ---------------- LOGIN E USUÁRIOS ----------------
 function vLogin() {
-  return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt=""><h2 style="margin-top:10px">Gestão Reprodutiva IATF</h2><p class="sub">Entre com seu e-mail e senha</p></div>
+  return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt=""><h2 style="margin-top:10px">Gestão Reprodutiva IATF</h2>${nomeFazenda() ? `<p style="margin:4px 0 0;font-weight:600">${h(nomeFazenda())}</p>` : ''}<p class="sub">Entre com seu e-mail e senha</p></div>
     <form data-form="login" novalidate><label class="f"><span>E-mail</span><input type="email" name="email" autocomplete="email" required></label>
     <label class="f"><span>Senha</span><input type="password" name="senha" autocomplete="current-password" required minlength="6"></label>
     <label class="f" id="wrapNome" hidden><span>Seu nome</span><input type="text" name="nome" autocomplete="name"></label>
@@ -1452,7 +1461,8 @@ function estadoSync() {
   S.sync.estado = !navigator.onLine ? 'offline' : S.sync.pend ? 'pendente' : 'online'; atualizarTopo();
 }
 async function iniciarNuvem(cfg) {
-  S.modo = 'nuvem'; S.exemplo = false; S.sync = {estado: 'conectando', pend: 0}; atualizarTopo();
+  S.modo = 'nuvem'; S.exemplo = false; S.sync = {estado: 'conectando', pend: 0};
+  S.cfg = Object.assign(JSON.parse(JSON.stringify(CFG0)), ls.get(K_CFGN, {})); atualizarTopo();
   await carregar('vendor/supabase.js');
   sb = window.supabase.createClient(cfg.url, cfg.chave, {auth: {persistSession: true, autoRefreshToken: true, storageKey: 'giatf-auth', detectSessionInUrl: true}});
   window.addEventListener('online', () => { estadoSync(); enviar(); puxar(); });

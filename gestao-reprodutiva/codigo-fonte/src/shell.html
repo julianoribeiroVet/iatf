@@ -34,7 +34,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 <style>
 .top{position:sticky;top:0;z-index:20;background:var(--pri);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
 .top .back{width:40px;height:40px;border:0;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;font-size:22px;cursor:pointer;flex:none}
-.top h1{font-size:18px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .tt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.top h1{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .tt small{font-size:12.5px;opacity:.82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.top .tt small[hidden]{display:none}
 .top .logo{width:34px;height:34px;flex:none;border-radius:8px}
 .pill{font-size:12px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.14);white-space:nowrap;display:flex;align-items:center;gap:6px;border:0;color:#fff;cursor:pointer}
 .pill i{width:8px;height:8px;border-radius:50%;background:#b7c1b9;display:block}
@@ -57,7 +60,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:1180px
 <header class="top" id="top">
   <button class="back" id="btVoltar" hidden aria-label="Voltar">‹</button>
   <img class="logo" id="logo" src="icons/icon-192.png" alt="">
-  <h1 id="titulo">Gestão Reprodutiva IATF</h1>
+  <div class="tt"><h1 id="titulo">Gestão Reprodutiva IATF</h1><small id="subtitulo" hidden></small></div>
   <button class="pill" id="sync" data-go="config" title="Situação dos dados"><i></i><span>Modo local</span></button>
   <button class="menu" data-go="config" aria-label="Configurações"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
