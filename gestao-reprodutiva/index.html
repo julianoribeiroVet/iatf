@@ -292,7 +292,7 @@ const PERFIS = {
   'Operador':      {lote:1, ia:1, dg:0, excluir:0, rel:0, cfg:0, usu:0, d:'Cadastra lotes e registra IA no campo'}
 };
 const CFG0 = {
-  estacao: '26/27', diasRetirada: 8, diasIA: 10, diasDG: 30, diasDGFinal: 60,
+  estacao: '26/27', diasRetirada: 8, diasIA: 10, diasDG: 30, diasDGFinal: 60, dataDGGeral: '', dgAntes: 2, dgDepois: 5,
   fazendas: [{sigla: 'AF', nome: 'Água Funda'}, {sigla: 'PO', nome: 'Pontal'}],
   protocolos: ['P4 + BE 8 dias', 'P4 + BE 9 dias', 'J-Synch 6 dias']
 };
@@ -311,6 +311,16 @@ function status(l) {
   return l.ressinc === 'sim' ? 'ressinc' : 'encerrado';
 }
 const rod = l => l.rodada || 1;
+// Janela permitida para lançar DG1/DG2: de X dias antes até Y dias depois da data prevista (IA + dias do DG)
+function janelaDG(l) {
+  const ia = l.dataIA || addDias(l.d0, S.cfg.diasIA), prev = addDias(ia, S.cfg.diasDG);
+  return {prev, ini: addDias(prev, -(S.cfg.dgAntes ?? 2)), fim: addDias(prev, S.cfg.dgDepois ?? 5)};
+}
+const situacaoDG = l => { const j = janelaDG(l), t = hoje(); return t < j.ini ? 'cedo' : t > j.fim ? 'fechado' : 'aberto'; };
+const txtJanela = j => `${fD(j.ini)} a ${fD(j.fim)}`;
+// DG geral (DG final): só a partir da data definida em Configurações
+const dgGeralLiberado = () => !!S.cfg.dataDGGeral && hoje() >= S.cfg.dataDGGeral;
+const txtDGGeral = () => S.cfg.dataDGGeral ? (dgGeralLiberado() ? `Liberado desde ${fD(S.cfg.dataDGGeral)}` : `Liberado a partir de ${fD(S.cfg.dataDGGeral)}`) : 'Data do DG geral ainda não definida em Configurações';
 const dgNome = l => 'DG' + rod(l);
 const rodNome = r => r === 1 ? 'IATF inicial' : (r === 2 ? 'Ressincronização' : (r - 1) + 'ª ressincronização');
 const rodCurto = r => r === 1 ? 'IATF 1' : 'Ressinc. ' + (r - 1);
@@ -413,7 +423,7 @@ function eventos(lotes = S.lotes) {
     const ch = cadeia(r), ult = ch[ch.length - 1], fam = ch.some(x => x.dgFinal);
     const comFinal = ch.find(x => x.dgFinal);
     if (comFinal) ev.push({data: comFinal.dgFinal.data, tipo: 'DGF', lote: comFinal, feito: true});
-    else if (ult.ressinc === 'nao' && ult.dataIA) ev.push({data: addDias(ult.dataIA, c.diasDGFinal), tipo: 'DGF', lote: r, feito: fam});
+    else if (ult.ressinc === 'nao' && ult.dataIA) ev.push({data: c.dataDGGeral || addDias(ult.dataIA, c.diasDGFinal), tipo: 'DGF', lote: r, feito: fam});
   }
   ev.forEach(e => { e.atraso = !e.feito && e.data < t; e.raiz = raiz(e.lote).id; });
   return ev.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : natural(a.lote.nome, b.lote.nome));
@@ -694,12 +704,15 @@ function vLote() {
   const s = status(l), m = met(l), r = raiz(l), fam = familia(r), filho = filhoDe(l), orig = l.origemId ? porId(l.origemId) : null;
   let passo = '';
   if (s === 'protocolo' && pode('ia')) passo = `<div class="card"><h2>Próximo passo: registrar a IA</h2><p class="sub">IA prevista para ${fD(l.dataIA || addDias(l.d0, S.cfg.diasIA))}.</p><div class="acts"><button class="btn pri" data-act="regIA" data-id="${h(l.id)}">Registrar IA</button></div></div>`;
-  if (s === 'aguardando' && pode('dg')) { const prev = addDias(l.dataIA, S.cfg.diasDG);
-    passo = `<div class="card"><h2>Próximo passo: ${dgNome(l)}</h2><p class="sub">Previsto para ${fD(prev)}${prev < hoje() ? ' — <b style="color:var(--bad)">atrasado</b>' : ''}.</p><div class="acts"><button class="btn pri" data-go="dg" data-id="${h(l.id)}">Registrar ${dgNome(l)}</button></div></div>`; }
+  if (s === 'aguardando' && pode('dg')) { const j = janelaDG(l), sit = situacaoDG(l);
+    passo = `<div class="card"><h2>Próximo passo: ${dgNome(l)}</h2><p class="sub">Previsto para ${fD(j.prev)}. Lançamento permitido de ${txtJanela(j)}.</p>
+      ${sit === 'aberto' ? `<div class="acts"><button class="btn pri" data-go="dg" data-id="${h(l.id)}">Registrar ${dgNome(l)}</button></div>`
+      : sit === 'cedo' ? `<p class="help"><b>${dgNome(l)} liberado a partir de ${fD(j.ini)}.</b></p>`
+      : `<p class="err">Prazo do ${dgNome(l)} encerrado em ${fD(j.fim)}. Para lançar, o administrador precisa ampliar a janela do DG em Configurações.</p>`}</div>`; }
   if (s === 'decisao' && pode('dg')) passo = perguntaRessinc(l);
   if (s === 'decisao' && !pode('dg')) passo = `<div class="card"><p class="sub">Aguardando o veterinário decidir sobre a ressincronização das ${fN(m.vaz)} vazias.</p></div>`;
   if (s === 'ressinc' && filho) passo = `<div class="card"><h2>Vazias em ressincronização</h2><p class="sub">${fN(m.vaz)} vazias do ${dgNome(l)} foram para o lote ${h(filho.nome)}.</p><div class="acts"><button class="btn pri" data-go="lote" data-id="${h(filho.id)}">Abrir ${h(curto(filho))}</button></div></div>`;
-  if (s === 'encerrado' && pode('dg')) passo = `<div class="card"><h2>IATF encerrada</h2><p class="sub">As vazias não foram ressincronizadas. Registre o DG final quando fizer o diagnóstico de fim de estação.</p><div class="acts"><button class="btn pri" data-go="dgfinal" data-id="${h(r.id)}">Registrar DG final</button></div></div>`;
+  if (s === 'encerrado' && pode('dg')) passo = `<div class="card"><h2>IATF encerrada</h2><p class="sub">As vazias não foram ressincronizadas. O DG geral (final) entra no fim da estação. ${txtDGGeral()}.</p>${dgGeralLiberado() ? `<div class="acts"><button class="btn pri" data-go="dgfinal" data-id="${h(r.id)}">Registrar DG geral</button></div>` : ''}</div>`;
   return `<div class="card"><h2 style="overflow-wrap:anywhere">${h(l.nome)}</h2>
     <div class="tags">${tagSt(l)}<span class="tag">${h(l.categoria)}</span>${rod(l) > 1 ? `<span class="tag s-res">${rodNome(rod(l))}</span>` : ''}</div>
     <div class="kv" style="margin-top:12px">
@@ -728,7 +741,7 @@ function vLote() {
     ${pode('ia') && l.inseminadas > 0 ? `<button class="btn" data-act="regIA" data-id="${h(l.id)}">Corrigir IA</button>` : ''}
     ${pode('dg') && l.dg ? `<button class="btn" data-go="dg" data-id="${h(l.id)}">Corrigir ${dgNome(l)}</button>` : ''}
     ${pode('dg') && l.ressinc ? `<button class="btn" data-act="mudarDecisao" data-id="${h(l.id)}">Alterar decisão de ressinc.</button>` : ''}
-    ${pode('dg') && rod(l) === 1 && l.dg ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG final</button>` : ''}
+    ${pode('dg') && rod(l) === 1 && l.dg && dgGeralLiberado() ? `<button class="btn" data-go="dgfinal" data-id="${h(l.id)}">DG geral</button>` : ''}
     ${pode('excluir') ? `<button class="btn danger" data-act="excluirLote" data-id="${h(l.id)}">Excluir lote</button>` : ''}
   </div>`;
 }
@@ -811,9 +824,11 @@ async function regIA(id) {
 // ---------------- DG (DG1, DG2…) ----------------
 function vDG() {
   const l = porId(S.param); if (!l) return '';
+  const j = janelaDG(l), sit = situacaoDG(l);
+  if (!l.dg && sit !== 'aberto') return `<div class="card"><h2>${dgNome(l)} fora do prazo</h2><p class="sub">${h(l.nome)}</p><p class="${sit === 'cedo' ? 'help' : 'err'}">${sit === 'cedo' ? `${dgNome(l)} liberado a partir de ${fD(j.ini)} (previsto ${fD(j.prev)}).` : `Prazo encerrado em ${fD(j.fim)}. O administrador pode ampliar a janela do DG em Configurações.`}</p><div class="acts"><button class="btn" data-act="voltar">Voltar</button></div></div>`;
   const d = l.dg || {data: hoje(), diagnosticadas: l.inseminadas || l.implantadas, prenhas: ''};
   return `<form class="card" data-form="dg" novalidate><h2>Diagnóstico de gestação ${rod(l)} (${dgNome(l)})</h2><p class="sub" style="overflow-wrap:anywhere">${h(l.nome)} · ${fN(l.inseminadas)} inseminadas em ${fD(l.dataIA)}</p><div style="height:12px"></div>
-    <label class="f"><span>Data do ${dgNome(l)}</span>${campoData('data', d.data)}<small>${l.dataIA ? difDias(d.data, l.dataIA) + ' dias após a IA' : ''}</small></label>
+    <label class="f"><span>Data do ${dgNome(l)}</span>${campoData('data', d.data)}<small>Permitido de ${txtJanela(j)} (previsto ${fD(j.prev)})</small></label>
     <div class="row2"><label class="f"><span>Matrizes diagnosticadas</span><input type="number" name="diag" id="dgD" inputmode="numeric" min="1" value="${h(d.diagnosticadas)}"></label>
     <label class="f"><span>Matrizes prenhas</span><input type="number" name="pr" id="dgP" inputmode="numeric" min="0" value="${h(d.prenhas)}"></label></div>
     <div class="res" id="dgRes"></div>
@@ -829,7 +844,10 @@ posRender.dg = () => {
 async function salvarDG(f) {
   const l = porId(S.param), d = num(f.diag.value), p = num(f.pr.value), err = $('#fErr');
   const e = [];
+  const j = janelaDG(l);
   if (!f.data.value) e.push('Informe a data do DG.');
+  else if (f.data.value < j.ini || f.data.value > j.fim) e.push(`A data do ${dgNome(l)} precisa estar entre ${fD(j.ini)} e ${fD(j.fim)}: de ${S.cfg.dgAntes ?? 2} dia(s) antes a ${S.cfg.dgDepois ?? 5} dia(s) depois do previsto (${fD(j.prev)}).`);
+  else if (f.data.value > hoje()) e.push('A data do DG não pode ser futura.');
   if (!(d > 0)) e.push('Informe as matrizes diagnosticadas.');
   if (p == null || p < 0) e.push('Informe as matrizes prenhas.');
   if (d && p > d) e.push('Prenhas não pode ser maior que diagnosticadas.');
@@ -882,23 +900,24 @@ function vManejos() {
   return `${bannerExemplo()}
   ${dec.length ? `<div class="sec"><h2>Decisão de ressincronização (${dec.length})</h2></div><div class="list">${dec.map(l => pode('dg') ? perguntaRessinc(l).replace('<div class="ask">', `<div class="ask"><div style="font-size:14px;opacity:.85;margin-bottom:4px;overflow-wrap:anywhere">${h(l.nome)}</div>`) : linha(l, 'Aguardando decisão do veterinário')).join('')}</div>` : ''}
   <div class="sec"><h2>Aguardando diagnóstico (${ag.length})</h2></div>
-  <div class="list">${ag.length ? ag.map(l => { const p = addDias(l.dataIA, S.cfg.diasDG); return linha(l, `${dgNome(l)} previsto ${fD(p)}${p < t ? ` · <b style="color:var(--bad)">atrasado ${difDias(t, p)} dias</b>` : p === t ? ' · <b>hoje</b>' : ` · em ${difDias(p, t)} dias`} · ${fN(l.inseminadas)} inseminadas`, pode('dg') ? `<button class="btn pri" data-go="dg" data-id="${h(l.id)}">Registrar ${dgNome(l)}</button>` : ''); }).join('') : '<p class="sub">Nenhum lote aguardando DG.</p>'}</div>
-  <div class="sec"><h2>Diagnóstico final</h2></div>
-  <div class="card"><p class="sub" style="margin:0">${enc.length ? `${enc.length} grupo(s) com IATF encerrada e sem DG final.` : 'Registre o DG final de fim de estação de um ou vários lotes de uma vez.'}</p>
-    ${pode('dg') ? '<div class="acts"><button class="btn pri" data-go="dgfinal">Lançar DG final</button></div>' : ''}</div>
+  <div class="list">${ag.length ? ag.map(l => { const j = janelaDG(l), sit = situacaoDG(l); return linha(l, `${dgNome(l)} previsto ${fD(j.prev)} · permitido de ${txtJanela(j)}${sit === 'fechado' ? ' · <b style="color:var(--bad)">prazo encerrado</b>' : sit === 'cedo' ? ` · liberado em ${difDias(j.ini, t)} dia(s)` : ' · <b style="color:var(--ok)">liberado</b>'} · ${fN(l.inseminadas)} inseminadas`, pode('dg') && sit === 'aberto' ? `<button class="btn pri" data-go="dg" data-id="${h(l.id)}">Registrar ${dgNome(l)}</button>` : ''); }).join('') : '<p class="sub">Nenhum lote aguardando DG.</p>'}</div>
+  <div class="sec"><h2>DG geral (final)</h2></div>
+  <div class="card"><p class="sub" style="margin:0"><b>${txtDGGeral()}.</b> ${enc.length ? `${enc.length} grupo(s) com IATF encerrada e sem DG geral.` : 'Lance o DG geral de um ou vários lotes de uma vez.'}</p>
+    ${pode('dg') && dgGeralLiberado() ? '<div class="acts"><button class="btn pri" data-go="dgfinal">Lançar DG geral</button></div>' : pode('cfg') && !S.cfg.dataDGGeral ? '<div class="acts"><button class="btn" data-go="config">Definir data em Configurações</button></div>' : ''}</div>
   <div class="sec"><h2>Em protocolo (${pro.length})</h2></div>
   <div class="list">${pro.length ? pro.map(l => linha(l, `D0 ${fD(l.d0)} · IA prevista ${fD(l.dataIA)} · ${fN(l.implantadas)} implantadas`, pode('ia') ? `<button class="btn" data-act="regIA" data-id="${h(l.id)}">Registrar IA</button>` : '')).join('') : '<p class="sub">Nenhum lote em protocolo.</p>'}</div>`;
 }
 
 // ---------------- DG FINAL (um ou vários lotes) ----------------
 function vDGFinal() {
+  if (!dgGeralLiberado()) return `<div class="card"><h2>DG geral</h2><p class="sub">${txtDGGeral()}.</p><div class="acts"><button class="btn" data-act="voltar">Voltar</button>${pode('cfg') ? '<button class="btn pri" data-go="config">Ir para Configurações</button>' : ''}</div></div>`;
   const sel = S.param, todos = S.mostrarTodosDGF;
   let cand = raizes(S.lotes).filter(r => todos || r.id === sel || cadeia(r).some(x => x.dgFinal) || cadeia(r).slice(-1)[0].ressinc === 'nao');
   if (todos) cand = ordenarFamilias(S.lotes);
   cand = ordenarFamilias(cand);
-  const dt = (cand.map(l => l.dgFinal && l.dgFinal.data).find(Boolean)) || hoje();
+  const dt = (cand.map(l => l.dgFinal && l.dgFinal.data).find(Boolean)) || hoje();  // já liberado: hoje >= data do DG geral
   return `<form data-form="dgfinal" novalidate><div class="card"><h2>Diagnóstico final</h2><p class="sub">Marque os lotes, informe diagnosticadas e prenhas. Normalmente feito no lote original, com todas as matrizes do grupo (IATF, ressincronização e repasse).</p><div style="height:10px"></div>
-    <label class="f"><span>Data do DG final</span>${campoData('data', dt)}</label>
+    <label class="f"><span>Data do DG geral</span>${campoData('data', dt)}<small>A partir de ${fD(S.cfg.dataDGGeral)}, até hoje</small></label>
     <label class="check"><input type="checkbox" id="dgfTodos" ${todos ? 'checked' : ''}> Mostrar todos os lotes</label></div>
     ${cand.length ? cand.map(l => { const fam = rod(l) === 1 ? familia(l) : null, on = !!l.dgFinal || l.id === sel;
       return `<div class="dgf ${on ? 'on' : ''}" data-row="${h(l.id)}"><label class="check"><input type="checkbox" name="sel" value="${h(l.id)}" ${on ? 'checked' : ''}><b style="overflow-wrap:anywhere">${h(l.nome)}</b></label>
@@ -920,7 +939,10 @@ posRender.dgfinal = () => {
 };
 function salvarDGFinal(f) {
   const ids = [...f.querySelectorAll('input[name=sel]:checked')].map(i => i.value), err = $('#fErr'), out = [];
-  if (!f.data.value) { err.textContent = 'Informe a data do DG final.'; return; }
+  if (!dgGeralLiberado()) { err.textContent = txtDGGeral() + '.'; return; }
+  if (!f.data.value) { err.textContent = 'Informe a data do DG geral.'; return; }
+  if (f.data.value < S.cfg.dataDGGeral) { err.textContent = `O DG geral só pode ter data a partir de ${fD(S.cfg.dataDGGeral)}.`; return; }
+  if (f.data.value > hoje()) { err.textContent = 'A data do DG geral não pode ser futura.'; return; }
   if (!ids.length) { err.textContent = 'Marque pelo menos um lote.'; return; }
   for (const id of ids) {
     const d = num(f['d_' + id].value), p = num(f['p_' + id].value), l = porId(id);
@@ -950,7 +972,7 @@ function vAgenda() {
   <div class="card"><h2>${fD(S.cal.dia)}</h2>${doDia.length ? doDia.map(item).join('') : '<p class="sub">Nenhum manejo neste dia.</p>'}</div>
   ${atras.length ? `<div class="card"><h2 style="color:var(--bad)">Atrasados (${atras.length})</h2>${atras.map(item).join('')}</div>` : ''}
   <div class="card"><h2>Próximos 30 dias</h2>${prox.length ? prox.map(item).join('') : '<p class="sub">Nada programado.</p>'}
-  <p class="help">Datas calculadas pelo D0: retirada D${S.cfg.diasRetirada}, IATF D${S.cfg.diasIA}, DG ${S.cfg.diasDG} dias após a IA. DG e D0 da ressincronização no mesmo dia aparecem como um manejo só.</p></div>`;
+  <p class="help">Datas calculadas pelo D0: retirada D${S.cfg.diasRetirada}, IATF D${S.cfg.diasIA}, DG ${S.cfg.diasDG} dias após a IA (lançamento de ${S.cfg.dgAntes ?? 2} dia(s) antes a ${S.cfg.dgDepois ?? 5} depois)${S.cfg.dataDGGeral ? `, DG geral a partir de ${fD(S.cfg.dataDGGeral)}` : ''}. DG e D0 da ressincronização no mesmo dia aparecem como um manejo só.</p></div>`;
 }
 
 // ---------------- RELATÓRIOS ----------------
@@ -1102,7 +1124,12 @@ function vConfig() {
     <label class="f"><span>Retirada do implante (dia)</span><input type="number" name="diasRetirada" value="${h(c.diasRetirada)}"></label></div>
     <div class="row2"><label class="f"><span>IATF (dias após D0)</span><input type="number" name="diasIA" value="${h(c.diasIA)}"></label>
     <label class="f"><span>DG (dias após a IA)</span><input type="number" name="diasDG" value="${h(c.diasDG)}"></label></div>
-    <label class="f"><span>DG final previsto (dias após a última IA)</span><input type="number" name="diasDGFinal" value="${h(c.diasDGFinal)}"></label>
+    <h3 style="margin:6px 0 10px">Prazos dos diagnósticos</h3>
+    <label class="f"><span>Data do DG geral (DG final)</span>${campoData('dataDGGeral', c.dataDGGeral)}<small>O DG geral só pode ser lançado a partir desta data.</small></label>
+    <div class="row2"><label class="f"><span>DG1/DG2: dias antes do previsto</span><input type="number" name="dgAntes" min="0" value="${h(c.dgAntes ?? 2)}"></label>
+    <label class="f"><span>DG1/DG2: dias depois do previsto</span><input type="number" name="dgDepois" min="0" value="${h(c.dgDepois ?? 5)}"></label></div>
+    <p class="help" style="margin:-6px 0 14px">DG1 e DG2 só podem ser lançados dentro desta janela em volta da data prevista (IA + ${h(c.diasDG)} dias).</p>
+    <label class="f"><span>DG geral previsto, se não houver data (dias após a última IA)</span><input type="number" name="diasDGFinal" value="${h(c.diasDGFinal)}"></label>
     <label class="f"><span>Fazendas / retiros (um por linha: SIGLA = Nome)</span><textarea name="fazendas">${h(c.fazendas.map(f => f.sigla + ' = ' + f.nome).join('\n'))}</textarea></label>
     <label class="f"><span>Protocolos (um por linha)</span><textarea name="protocolos">${h(c.protocolos.join('\n'))}</textarea></label>
     <button class="btn pri" type="submit">Salvar configurações</button></form>` : ''}
@@ -1120,7 +1147,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.1.1</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.2.0</p>`;
 }
 posRender.config = () => {
   const p = $('#perfilTeste'); if (p) p.addEventListener('change', () => { S.user.perfil = p.value; ls.set(K_UI, Object.assign(ls.get(K_UI, {}), {perfil: p.value})); toast('Perfil de teste: ' + p.value); render(); });
@@ -1129,7 +1156,7 @@ posRender.config = () => {
 };
 function salvarCfgForm(f) {
   const n = k => num(f[k].value);
-  const cfg = Object.assign({}, S.cfg, {estacao: f.estacao.value.trim(), diasRetirada: n('diasRetirada') ?? 8, diasIA: n('diasIA') ?? 10, diasDG: n('diasDG') ?? 30, diasDGFinal: n('diasDGFinal') ?? 60,
+  const cfg = Object.assign({}, S.cfg, {estacao: f.estacao.value.trim(), diasRetirada: n('diasRetirada') ?? 8, diasIA: n('diasIA') ?? 10, diasDG: n('diasDG') ?? 30, diasDGFinal: n('diasDGFinal') ?? 60, dataDGGeral: f.dataDGGeral.value, dgAntes: n('dgAntes') ?? 2, dgDepois: n('dgDepois') ?? 5,
     fazendas: f.fazendas.value.split('\n').map(x => x.trim()).filter(Boolean).map(x => { const [s, ...r] = x.split('='); return {sigla: s.trim().toUpperCase(), nome: (r.join('=').trim() || s.trim())}; }),
     protocolos: f.protocolos.value.split('\n').map(x => x.trim()).filter(Boolean)});
   Dados.salvarCfg(cfg); toast('Configurações salvas.'); render();
