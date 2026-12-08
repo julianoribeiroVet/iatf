@@ -304,7 +304,7 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
-const VERSAO_APP = '1.11.1';
+const VERSAO_APP = '1.11.2';
 const DISPOSITIVO = 'd' + Math.random().toString(36).slice(2, 10);
 const NO_ARTEFATO = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 
@@ -606,7 +606,7 @@ const fazendasUsadas = () => [...new Set(S.cfg.fazendas.map(f => f.sigla).concat
 const tagSt = l => { const s = ST[status(l)]; return `<span class="tag ${s.c}">${h(s.t)}</span>`; };
 
 function vVazio() {
-  return `<div class="card vazio"><img src="icons/icon-192.png" width="72" height="72" alt="">
+  return `<div class="card vazio"><img src="icons/icon-192.png" width="72" height="72" alt="" style="border-radius:16px">
     <h2 style="margin-top:12px">Nenhum lote cadastrado</h2>
     <p>Cadastre o primeiro lote da estação de monta com nome, categoria, quantidade implantada e D0. O app calcula as datas de IA e DG e acompanha o lote até o DG final.</p>
     ${pode('lote') ? `<div class="acts" style="justify-content:center"><button class="btn pri" data-act="novoLote">Cadastrar lote</button>${S.modo === 'local' ? '<button class="btn" data-act="exemplo">Ver com dados de exemplo</button>' : ''}</div>` : ''}</div>`;
@@ -1471,7 +1471,7 @@ function exemplo() {
 
 // ---------------- LOGIN E USUÁRIOS ----------------
 function vLogin() {
-  return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt=""><h2 style="margin-top:10px">Gestão de Lotes IATF</h2>${nomeFazenda() ? `<p style="margin:4px 0 0;font-weight:600">${h(nomeFazenda())}</p>` : ''}<p class="sub">Entre com seu usuário e senha</p></div>
+  return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt="" style="border-radius:18px"><h2 style="margin-top:10px">Gestão de Lotes IATF</h2>${nomeFazenda() ? `<p style="margin:4px 0 0;font-weight:600">${h(nomeFazenda())}</p>` : ''}<p class="sub">Entre com seu usuário e senha</p></div>
     <form data-form="login" novalidate><label class="f"><span>Usuário (ou e-mail)</span><input type="text" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required value="${h(ls.get(K_ULTIMO, ''))}"></label>
     <label class="f"><span>Senha</span><input type="password" name="senha" autocomplete="current-password" required minlength="6"></label>
     <p class="err" id="lErr"></p>
