@@ -1,6 +1,6 @@
 {
-  "name": "Gestão Reprodutiva IATF",
-  "short_name": "IATF",
+  "name": "Gestão de Lotes IATF",
+  "short_name": "Lotes IATF",
   "description": "Gestão de programas de IATF e ressincronização em bovinos de corte: lotes, diagnósticos, indicadores e relatórios.",
   "lang": "pt-BR",
   "id": "/iatf/gestao-reprodutiva/",

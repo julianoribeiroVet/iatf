@@ -43,7 +43,7 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
-const VERSAO_APP = '1.11.0';
+const VERSAO_APP = '1.11.1';
 const DISPOSITIVO = 'd' + Math.random().toString(36).slice(2, 10);
 const NO_ARTEFATO = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 
@@ -312,7 +312,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ov').
 function atualizarTopo() {
   const sub = !ABAS.includes(S.view) && S.view !== 'login';
   $('#btVoltar').hidden = !sub; $('#logo').hidden = sub;
-  let t = TITULOS[S.view] || 'Gestão Reprodutiva IATF';
+  let t = TITULOS[S.view] || 'Gestão de Lotes IATF';
   if (S.view === 'lote' && porId(S.param)) t = curto(porId(S.param));
   $('#titulo').textContent = t;
   const nf = nomeFazenda(); $('#subtitulo').textContent = nf; $('#subtitulo').hidden = !nf;
@@ -893,7 +893,7 @@ async function exportarExcel() {
     await carregar('vendor/xlsx.core.min.js');
     const lotes = filtrar(S.fRel), wb = XLSX.utils.book_new(), a = agreg(lotes);
     const add = (nome, aoa) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = aoa[0].map((_, i) => ({wch: Math.min(42, Math.max(10, ...aoa.map(r => String(r[i] ?? '').length + 2)))})); XLSX.utils.book_append_sheet(wb, ws, nome); };
-    add('Resumo', [['Gestão Reprodutiva IATF — Resumo'], ['Fazenda', nomeFazenda() || '—'], ['Filtros', descFiltro(S.fRel)], ['Gerado em', fD(hoje())], [],
+    add('Resumo', [['Gestão de Lotes IATF — Resumo'], ['Fazenda', nomeFazenda() || '—'], ['Filtros', descFiltro(S.fRel)], ['Gerado em', fD(hoje())], [],
       ['Indicador', 'Valor', 'Fórmula'], ['Lotes', a.n, ''], ['Matrizes expostas (implantadas IATF inicial)', a.expostas, ''], ['Implantações totais (com ressinc.)', a.implTot, ''],
       ['Inseminações', a.insTot, ''], ['Diagnosticadas', a.diag, ''], ['Prenhas', a.pr, ''],
       ['Taxa de serviço %', r1(a.servico), 'Inseminadas ÷ Implantadas × 100'], ['Taxa de concepção %', r1(a.concepcao), 'Prenhas ÷ Inseminadas × 100'],
@@ -919,7 +919,7 @@ async function exportarPDF(todos) {
     await carregar('vendor/jspdf.umd.min.js'); await carregar('vendor/jspdf.plugin.autotable.min.js');
     const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4'});
     const lotes = filtrar(S.fRel), a = agreg(lotes), W = doc.internal.pageSize.getWidth();
-    const cab = () => { doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 18, 'F'); doc.setTextColor(255); doc.setFontSize(14); doc.text('Gestão Reprodutiva IATF' + (nomeFazenda() ? '  ·  ' + nomeFazenda() : ''), 12, 11.5);
+    const cab = () => { doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 18, 'F'); doc.setTextColor(255); doc.setFontSize(14); doc.text('Gestão de Lotes IATF' + (nomeFazenda() ? '  ·  ' + nomeFazenda() : ''), 12, 11.5);
       doc.setFontSize(9); doc.text('Gerado em ' + fD(hoje()), W - 12, 11.5, {align: 'right'}); doc.setTextColor(20); };
     cab(); doc.setFontSize(10); doc.text(descFiltro(S.fRel), 12, 26);
     doc.autoTable({startY: 30, head: [['Taxa de serviço', 'Taxa de concepção', 'Taxa de prenhez', 'Taxa acumulada', 'Expostas', 'Inseminações', 'Prenhas', 'DG final']],
@@ -970,7 +970,7 @@ function textoResultado(ids, tipo) {
     return [`*${tituloRes(l, tipo)} · ${l.nome}*`, `Retiro: ${nomeFaz(l.fazenda)} · ${l.categoria}${l.estacao ? ' · EM ' + l.estacao : ''}`, `Data: ${fD(dt)}`, '',
       ...linhasIndicadores(l, tipo).map(([k, v]) => `${k}: *${v}*`)].join('\n');
   });
-  return ['*Gestão Reprodutiva IATF*', ...(nomeFazenda() ? [`Fazenda: *${nomeFazenda()}*`] : []), '', blocos.join('\n\n────────\n\n'), '', `Enviado por ${S.user ? S.user.nome : ''} em ${fD(hoje())}`].join('\n');
+  return ['*Gestão de Lotes IATF*', ...(nomeFazenda() ? [`Fazenda: *${nomeFazenda()}*`] : []), '', blocos.join('\n\n────────\n\n'), '', `Enviado por ${S.user ? S.user.nome : ''} em ${fD(hoje())}`].join('\n');
 }
 // O envio precisa chamar navigator.share() no mesmo instante do toque (o iPhone e o Chrome exigem).
 // Por isso a imagem e o PDF são gerados ANTES, assim que a janela abre; o botão só libera quando estão prontos.
@@ -1029,8 +1029,8 @@ function desenharResultado(l, tipo) {
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#00003C'; x.fillRect(0, 0, W, 150);
-  x.fillStyle = '#ffffff'; x.font = `700 40px ${F}`; x.fillText('Gestão Reprodutiva IATF', P, 68);
-  if (nomeFazenda()) { const larg = W - 2 * P - x.measureText('Gestão Reprodutiva IATF').width - 40; let tam = 34; x.font = `700 ${tam}px ${F}`;
+  x.fillStyle = '#ffffff'; x.font = `700 40px ${F}`; x.fillText('Gestão de Lotes IATF', P, 68);
+  if (nomeFazenda()) { const larg = W - 2 * P - x.measureText('Gestão de Lotes IATF').width - 40; let tam = 34; x.font = `700 ${tam}px ${F}`;
     while (x.measureText(nomeFazenda()).width > larg && tam > 20) { tam -= 2; x.font = `700 ${tam}px ${F}`; }
     x.textAlign = 'right'; x.fillText(nomeFazenda(), W - P, 66, larg); x.textAlign = 'left'; }
   x.font = `400 28px ${F}`; x.fillText(`${tituloRes(l, tipo)} · ${fD(dt)}`, P, 116);
@@ -1079,7 +1079,7 @@ async function gerarPdf(ids, tipo) {
     ids.map(porId).filter(Boolean).forEach((l, i) => {
       if (i) doc.addPage();
       const m = met(l), fam = familia(raiz(l)), dt = dataRes(l, tipo);
-      doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 22, 'F'); doc.setTextColor(255); doc.setFontSize(15); doc.text('Gestão Reprodutiva IATF', 14, 10); if (nomeFazenda()) { doc.setFontSize(12); doc.text(nomeFazenda(), W - 14, 10, {align: 'right'}); }
+      doc.setFillColor(0, 0, 60); doc.rect(0, 0, W, 22, 'F'); doc.setTextColor(255); doc.setFontSize(15); doc.text('Gestão de Lotes IATF', 14, 10); if (nomeFazenda()) { doc.setFontSize(12); doc.text(nomeFazenda(), W - 14, 10, {align: 'right'}); }
       doc.setFontSize(10); doc.text(`${tituloRes(l, tipo)} · ${fD(dt)}`, 14, 17); doc.text('Gerado em ' + fD(hoje()), W - 14, 17, {align: 'right'});
       doc.setTextColor(20); doc.setFontSize(15); const tl = doc.splitTextToSize(l.nome, W - 28); doc.text(tl, 14, 33);
       let y = 33 + tl.length * 6.5; doc.setFontSize(10); doc.setTextColor(90);
@@ -1158,7 +1158,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão ${VERSAO_APP}</p>`;
+  <p class="help" style="text-align:center">Gestão de Lotes IATF · versão ${VERSAO_APP}</p>`;
 }
 posRender.login = () => { const f = document.querySelector('form[data-form=login]'); if (f && f.usuario.value) f.senha.focus(); else if (f) f.usuario.focus(); };
 posRender.config = () => {
@@ -1210,7 +1210,7 @@ function exemplo() {
 
 // ---------------- LOGIN E USUÁRIOS ----------------
 function vLogin() {
-  return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt=""><h2 style="margin-top:10px">Gestão Reprodutiva IATF</h2>${nomeFazenda() ? `<p style="margin:4px 0 0;font-weight:600">${h(nomeFazenda())}</p>` : ''}<p class="sub">Entre com seu usuário e senha</p></div>
+  return `<div class="card" style="max-width:440px;margin:20px auto"><div style="text-align:center"><img src="icons/icon-192.png" width="76" height="76" alt=""><h2 style="margin-top:10px">Gestão de Lotes IATF</h2>${nomeFazenda() ? `<p style="margin:4px 0 0;font-weight:600">${h(nomeFazenda())}</p>` : ''}<p class="sub">Entre com seu usuário e senha</p></div>
     <form data-form="login" novalidate><label class="f"><span>Usuário (ou e-mail)</span><input type="text" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required value="${h(ls.get(K_ULTIMO, ''))}"></label>
     <label class="f"><span>Senha</span><input type="password" name="senha" autocomplete="current-password" required minlength="6"></label>
     <p class="err" id="lErr"></p>
@@ -1246,7 +1246,7 @@ async function trocarSenhaObrigatoria(f) {
 }
 const urlApp = () => location.origin + location.pathname.replace(/index\.html$/, '');
 function msgAcesso(u, senha) {
-  return `*Gestão Reprodutiva IATF*${nomeFazenda() ? ' · ' + nomeFazenda() : ''}\nOlá, ${u.nome}! Seu acesso ao app:\n\nLink: ${urlApp()}\nUsuário: *${u.login || u.email}*\n${senha ? `Senha provisória: *${senha}*\n\nNo primeiro acesso o app pede para você criar a sua senha.` : 'Use a senha que você criou.'}\n\nDica: no celular, abra o link e use "Adicionar à tela inicial" para instalar o app.`;
+  return `*Gestão de Lotes IATF*${nomeFazenda() ? ' · ' + nomeFazenda() : ''}\nOlá, ${u.nome}! Seu acesso ao app:\n\nLink: ${urlApp()}\nUsuário: *${u.login || u.email}*\n${senha ? `Senha provisória: *${senha}*\n\nNo primeiro acesso o app pede para você criar a sua senha.` : 'Use a senha que você criou.'}\n\nDica: no celular, abra o link e use "Adicionar à tela inicial" para instalar o app.`;
 }
 function mostrarAcesso(u, senha) {
   const t = msgAcesso(u, senha);

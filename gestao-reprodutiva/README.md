@@ -1,4 +1,4 @@
-# Gestão Reprodutiva IATF — JS Rural
+# Gestão de Lotes IATF — JS Rural
 
 App de gestão de programas de IATF e ressincronização em bovinos de corte: lotes, DG1, DG2, DG final,
 indicadores, painel analítico, agenda de manejos e relatórios em PDF e Excel.
