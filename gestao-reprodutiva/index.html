@@ -304,7 +304,7 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
-const VERSAO_APP = '1.11.2';
+const VERSAO_APP = '1.11.3';
 const DISPOSITIVO = 'd' + Math.random().toString(36).slice(2, 10);
 const NO_ARTEFATO = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 
