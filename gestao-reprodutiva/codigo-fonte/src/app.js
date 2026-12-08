@@ -43,6 +43,8 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
+const VERSAO_APP = '1.11.0';
+const DISPOSITIVO = 'd' + Math.random().toString(36).slice(2, 10);
 const NO_ARTEFATO = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 
 // ---------------- regras do negócio ----------------
@@ -316,6 +318,7 @@ function atualizarTopo() {
   const nf = nomeFazenda(); $('#subtitulo').textContent = nf; $('#subtitulo').hidden = !nf;
   document.querySelectorAll('#nav button').forEach(b => { b.classList.toggle('on', b.dataset.go === S.view); b.hidden = !!TELA_PERM[b.dataset.go] && !pode(TELA_PERM[b.dataset.go]); });
   $('#nav').hidden = ['login', 'trocaSenha', 'espera'].includes(S.view);
+  $('#btSync').hidden = S.modo !== 'nuvem' || !S.user || ['login', 'trocaSenha', 'espera'].includes(S.view);
   const p = $('#sync'), s = S.sync;
   p.className = 'pill ' + ({online: 'on', offline: 'off', pendente: 'pend'}[s.estado] || '');
   p.querySelector('span').textContent = {local: 'Modo local', online: 'Online', offline: 'Offline', pendente: 'Sincronizando ' + s.pend, conectando: 'Conectando…'}[s.estado] || s.estado;
@@ -1155,7 +1158,7 @@ function vConfig() {
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
   <div class="card" id="cardInstalar"><h2>Instalar no celular</h2><p class="sub"><b>Android (Chrome):</b> menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”.<br><b>iPhone (Safari):</b> botão Compartilhar → “Adicionar à Tela de Início”.<br><b>Computador (Chrome/Edge):</b> ícone de instalar na barra de endereço.</p>
     <div class="acts" id="btInstWrap" hidden><button class="btn pri" data-act="instalar">Instalar agora</button></div></div>
-  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão 1.10.1</p>`;
+  <p class="help" style="text-align:center">Gestão Reprodutiva IATF · versão ${VERSAO_APP}</p>`;
 }
 posRender.login = () => { const f = document.querySelector('form[data-form=login]'); if (f && f.usuario.value) f.senha.focus(); else if (f) f.usuario.focus(); };
 posRender.config = () => {
@@ -1400,6 +1403,44 @@ async function puxar() {
   if (pode('usu')) await carregarUsuarios();
   redesenhar();
 }
+// Botão Sincronizar: envia o que está pendente, baixa tudo e avisa os outros aparelhos conectados
+let sincronizando = false;
+function outrosAparelhos() {
+  try { return Object.entries(canal.presenceState()).filter(([k]) => k !== DISPOSITIVO).map(([, v]) => (v && v[0] && v[0].nome) || 'Usuário'); } catch (e) { return []; }
+}
+async function versaoNova() {
+  if (NO_ARTEFATO || !navigator.onLine) return null;
+  try { const t = await (await fetch('sw.js?v=' + Date.now(), {cache: 'no-store'})).text(); const m = t.match(/giatf-v([\d.]+)/);
+    return m && m[1] !== VERSAO_APP ? m[1] : null; } catch (e) { return null; }
+}
+async function oferecerAtualizacao(v) {
+  if (S._ofereceu === v) return; S._ofereceu = v;
+  if (!$('#ov').hidden || ['loteForm', 'dg', 'dgfinal'].includes(S.view)) { toast(`Nova versão ${v} do app disponível. Feche e abra o app para atualizar.`); return; }
+  if (await confirmar('Nova versão do app', `A versão ${v} já está publicada (este aparelho está na ${VERSAO_APP}). O app vai reabrir e pedir sua senha.`, 'Atualizar agora')) location.reload();
+}
+function girarSync(on) { const b = $('#btSync'); if (b) { b.classList.toggle('gira', on); b.disabled = on; } }
+async function sincronizarTodos() {
+  if (S.modo !== 'nuvem') { toast('Na versão de teste os dados ficam só neste aparelho.'); return; }
+  if (!navigator.onLine) { toast('Sem internet. As alterações ficam guardadas e vão sozinhas quando o sinal voltar.'); return; }
+  if (sincronizando) return; sincronizando = true; girarSync(true);
+  try {
+    await enviar(); await puxar();
+    let avisou = false;
+    if (canal) try { const r = await canal.send({type: 'broadcast', event: 'sincronizar', payload: {nome: S.user.nome, uid: S.user.uid}}); avisou = r === 'ok'; } catch (e) {}
+    const outros = outrosAparelhos(), pend = fila().length;
+    const lista = [...new Set(outros)].join(', ');
+    toast(pend ? `${pend} alteração(ões) ainda não chegaram à nuvem. Tente de novo em instantes.`
+      : outros.length && avisou ? `Sincronizado. ${outros.length === 1 ? '1 aparelho conectado foi atualizado' : outros.length + ' aparelhos conectados foram atualizados'}: ${lista}.`
+      : 'Sincronizado. Nenhum outro aparelho está com o app aberto agora; eles recebem tudo assim que abrirem.');
+    const v = await versaoNova(); if (v) oferecerAtualizacao(v);
+  } finally { sincronizando = false; girarSync(false); }
+}
+async function receberSync(p) {
+  if (!S.user || !liberado()) return;
+  await enviar(); await puxar();
+  toast(`${(p && p.nome) || 'Um colega'} sincronizou: dados atualizados neste aparelho.`);
+  const v = await versaoNova(); if (v) oferecerAtualizacao(v);
+}
 async function carregarUsuarios() {
   const {data} = await sb.from('gr_usuarios').select('*'); if (data) S.usuarios = data;
 }
@@ -1454,7 +1495,9 @@ function definirUsuario(uid, email, d) {
 function iniciarDados() {
   if (['login', 'espera', 'trocaSenha'].includes(S.view)) S.view = primeiraTela();
   render(); estadoSync();
-  if (!canal) canal = sb.channel('gr-mudancas')
+  if (!canal) canal = sb.channel('gr-mudancas', {config: {presence: {key: DISPOSITIVO}, broadcast: {self: false}}})
+    .on('broadcast', {event: 'sincronizar'}, m => receberSync(m && m.payload))
+    .on('presence', {event: 'sync'}, () => {})
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_lotes'}, puxarLogo)
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_config'}, puxarLogo)
     .on('postgres_changes', {event: '*', schema: 'public', table: 'gr_usuarios'}, async p => {
@@ -1464,7 +1507,7 @@ function iniciarDados() {
         if (antes !== JSON.stringify([S.user.perfil, S.user.ativo, S.user.troca_senha, S.user.permissoes, S.user.retiros])) {
           S.view = !S.user.ativo ? 'espera' : S.user.troca_senha ? 'trocaSenha' : (['espera', 'trocaSenha'].includes(S.view) ? 'inicio' : S.view); S.pilha = []; render(); toast('Seu acesso foi atualizado pelo administrador.'); } }
       if (pode('usu')) { await carregarUsuarios(); if (S.view === 'usuarios') render(); } })
-    .subscribe();
+    .subscribe(st => { if (st === 'SUBSCRIBED' && S.user) canal.track({nome: S.user.nome, perfil: S.user.perfil, desde: agora()}).catch(() => {}); });
   enviar(); puxar();
 }
 async function novaSenha() {
@@ -1553,7 +1596,7 @@ document.addEventListener('click', async e => {
     case 'sair': { const n = fila().length;
       if (n && !await confirmar('Sair com alterações não enviadas?', `${n} alteração(ões) ainda não chegaram à nuvem e serão perdidas.`, 'Sair mesmo assim', true)) return;
       ls.del(K_CACHE); ls.del(K_FILA); ls.del(K_PERFIL); ls.del(K_TRAVA); S._desbloqueado = false; if (sb) await sb.auth.signOut(); return; }
-    case 'sincronizar': await enviar(); await puxar(); toast(fila().length ? 'Ainda há alterações aguardando internet.' : 'Dados sincronizados.'); return;
+    case 'sincronizar': case 'sincronizarTodos': return sincronizarTodos();
     case 'redefinirSenha': return redefinirSenha(id);
     case 'enviarAcesso': { const u = S.usuarios.find(x => x.id === id); if (u) mostrarAcesso(u, ''); return; }
     case 'copiarAcesso': try { await navigator.clipboard.writeText(S._msgAcesso || ''); toast('Mensagem copiada.'); } catch (x) { toast('Não foi possível copiar aqui; use o WhatsApp.'); } return;

@@ -1,6 +1,6 @@
 // Service worker — deixa o app abrir sem internet.
 // Ao publicar uma versão nova, aumente o número abaixo para os celulares baixarem a atualização.
-const VERSAO = 'giatf-v1.10.1';
+const VERSAO = 'giatf-v1.11.0';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './supabase-config.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-64.png',
@@ -24,6 +24,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // Supabase: sempre direto na rede (o app tem fila própria)
+  if (url.pathname.endsWith('/sw.js')) return; // conferência de versão nova: sempre na rede, sem guardar cópia
   const pagina = req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('supabase-config.js');
   if (pagina) {
     // Rede primeiro (pega atualizações); sem internet, usa a cópia guardada
