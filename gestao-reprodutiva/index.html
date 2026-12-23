@@ -189,6 +189,16 @@ table.tb{border-collapse:collapse;width:100%;font-size:13.5px}
 .tb th:first-child,.tb td:first-child{text-align:left;white-space:normal;min-width:130px}
 .tb td.t{text-align:left}
 .tb tr.tot td{font-weight:700;background:var(--surf2)}
+.dgr{border-top:4px solid var(--ok)}.dgr.r2{border-top-color:var(--ress)}.dgr.r3{border-top-color:var(--ress2)}
+.dgh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.dgbig{text-align:right;flex:none}.dgbig b{display:block;font-size:clamp(28px,8vw,38px);line-height:1;font-variant-numeric:tabular-nums;color:var(--ok)}
+.dgbig b.prev{font-size:24px;margin-top:4px;color:var(--ink)}.dgbig span{display:block}.dgr.r2 .dgbig b{color:var(--ress)}.dgr.r3 .dgbig b{color:var(--ress2)}.dgbig span{font-size:12.5px;color:var(--ink2)}
+.dgbar{display:flex;height:18px;border-radius:6px;overflow:hidden;background:var(--surf2);margin:14px 0 8px}.dgbar i{display:block;height:100%}
+.dgleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--ink2);margin-bottom:10px}.dgleg span{display:inline-flex;align-items:center;gap:5px}
+.dgleg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.dgt{display:grid}.dgl{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.dgl:last-child{border-bottom:0}.dgl small{display:block;font-size:12px;color:var(--ink2)}.dgl b{font-variant-numeric:tabular-nums;text-align:right}
+.dgl em{font-style:normal;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;color:var(--pri2)}
 .rk{display:grid;gap:8px}
 .rk div{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--surf2);border-radius:12px;padding:8px 12px}
 .rk i{font-style:normal;font-weight:800;font-size:18px;color:var(--pri2);text-align:center}
@@ -304,7 +314,7 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
-const VERSAO_APP = '1.11.3';
+const VERSAO_APP = '1.12.0';
 const DISPOSITIVO = 'd' + Math.random().toString(36).slice(2, 10);
 const NO_ARTEFATO = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 
@@ -642,6 +652,7 @@ function vInicio() {
   <div class="card"><div class="hero"><div><span class="sub">Taxa acumulada da estação</span><div class="big">${fP(a.acumulada)}</div>
     <span class="sub">${fN(a.pr)} prenhas por IATF de ${fN(a.expostas)} expostas${a.final != null ? ` · DG final ${fP(a.final)}` : ''}</span></div>
     <div class="funil">${linFun.join('')}</div></div></div>
+  ${painelRodadas(ls_)}
   <div class="kpis">
     <button class="kpi" data-go="lotes" data-st="ativos"><b>${st.filter(s => ATIVOS.includes(s)).length}</b><span>Lotes ativos</span><small>${ls_.length} lotes no total</small></button>
     <button class="kpi" data-go="lotes"><b>${fN(a.expostas)}</b><span>Matrizes implantadas</span><small>+${fN(a.reimpl)} reimplantadas na ressinc.</small></button>
@@ -660,6 +671,52 @@ function vInicio() {
     <div class="card"><h2>IATF inicial × ressincronizações</h2><p class="sub">Serviço, concepção e prenhez por rodada</p><div class="chart"><canvas id="c4"></canvas></div></div>
   </div>
   ${painelAnalitico(ls_)}`;
+}
+// ---- Diagnósticos de gestação por IATF (1ª IATF = rodada 1, 2ª IATF = 1ª ressincronização, ...) ----
+function resumoRodada(lotes) {
+  const comDG = lotes.filter(l => l.dg), semDG = lotes.filter(l => !l.dg), ms = lotes.map(met), mDG = comDG.map(met);
+  const impl = soma(ms, m => m.impl), ins = soma(ms, m => m.ins), insDG = soma(mDG, m => m.ins), diag = soma(mDG, m => m.diag), pr = soma(mDG, m => m.pr);
+  const comIA = lotes.filter(l => +l.inseminadas > 0);
+  return {n: lotes.length, nDG: comDG.length, impl, ins, naoIns: soma(comIA.map(met), m => m.impl - m.ins), implIA: soma(comIA.map(met), m => m.impl),
+    insDG, diag, pr, vaz: diag - pr, faltou: Math.max(0, insDG - diag), aguard: soma(semDG.map(met), m => m.ins),
+    nAguard: semDG.filter(l => +l.inseminadas > 0).length, nProt: semDG.filter(l => !(+l.inseminadas > 0)).length};
+}
+function cardRodada(r, lotes, expostas) {
+  const x = resumoRodada(lotes), titulo = r === 1 ? '1ª IATF' : `${r}ª IATF`, sub = r === 1 ? 'IATF inicial · DG1' : `${r - 1}ª ressincronização · DG${r}`;
+  if (!x.n) return `<div class="card dgr"><h2>${titulo}</h2><p class="sub">${sub}</p><p class="sub" style="margin-top:12px">Nenhum lote nesta rodada com os filtros escolhidos.</p></div>`;
+  // Barra sobre as diagnosticadas (bate com a taxa de prenhez); sem DG ainda, mostra quantas aguardam
+  const tot = x.diag || x.aguard || 1;
+  const seg = (x.diag ? [[x.pr, 'var(--ok)', 'Prenhas'], [x.vaz, 'var(--bad)', 'Vazias']] : [[x.aguard, 'var(--vazia)', 'Aguardando DG']]).filter(z => z[0] > 0);
+  const extra = x.diag ? [x.aguard ? `${fN(x.aguard)} aguardando DG` : '', x.faltou ? `${fN(x.faltou)} faltaram ao DG` : ''].filter(Boolean).join(' · ') : '';
+  const lin = (lb, v, pc, nota) => `<div class="dgl"><span>${lb}${nota ? `<small>${nota}</small>` : ''}</span><b>${fN(v)}</b><em>${pc == null ? '' : fP(pc)}</em></div>`;
+  const fazs = agrupar(lotes, l => l.fazenda), sem = !x.diag;
+  const prev = lotes.filter(l => !l.dg && +l.inseminadas > 0).map(l => addDias(l.dataIA || addDias(l.d0, S.cfg.diasIA), S.cfg.diasDG)).sort()[0];
+  const porRet = fazs.length > 1 && !sem ? `<div class="scroll" style="margin-top:12px"><table class="tb"><thead><tr><th>Retiro</th><th>Diagnost.</th><th>Prenhas</th><th>Vazias</th><th>Prenhez</th></tr></thead><tbody>${fazs.map(([f, ls]) => { const y = resumoRodada(ls);
+      return `<tr><td>${h(nomeFaz(f))}</td><td>${fN(y.diag)}</td><td>${fN(y.pr)}</td><td>${fN(y.vaz)}</td><td><b>${y.diag ? fP(pct(y.pr, y.diag)) : '—'}</b></td></tr>`; }).join('')}
+    <tr class="tot"><td>Total</td><td>${fN(x.diag)}</td><td>${fN(x.pr)}</td><td>${fN(x.vaz)}</td><td>${x.diag ? fP(pct(x.pr, x.diag)) : '—'}</td></tr></tbody></table></div>` : '';
+  return `<div class="card dgr r${Math.min(r, 3)}"><div class="dgh"><div><h2>${titulo}</h2><p class="sub">${sub} · ${x.n} lote(s), ${x.nDG} com DG</p></div>
+      <div class="dgbig">${sem ? `<span>Sem DG ainda</span>${prev ? `<b class="prev">${fDc(prev)}</b><span>1º DG previsto</span>` : ''}` : `<b>${fP(pct(x.pr, x.diag))}</b><span>taxa de prenhez</span>`}</div></div>
+    <div class="dgbar" role="img" aria-label="${seg.map(z => `${z[2]} ${z[0]}`).join(', ')}">${seg.map(z => `<i style="width:${(z[0] / tot * 100).toFixed(2)}%;background:${z[1]}" title="${z[2]}: ${fN(z[0])} (${fP(z[0] / tot * 100)})"></i>`).join('')}</div>
+    <div class="dgleg">${seg.map(z => `<span><i style="background:${z[1]}"></i>${z[2]} <b>${fN(z[0])}</b> (${fP(z[0] / tot * 100)})</span>`).join('')}${extra ? `<span>${extra}</span>` : ''}</div>
+    <div class="dgt">
+      ${lin(r === 1 ? 'Matrizes implantadas' : 'Matrizes reimplantadas', x.impl, null)}
+      ${lin('Inseminadas', x.ins, pct(x.ins, x.impl), 'taxa de serviço')}
+      ${x.naoIns ? lin('Não inseminadas', x.naoIns, pct(x.naoIns, x.implIA), 'das implantadas nos lotes com IA') : ''}
+      ${sem ? '' : `${lin('Diagnosticadas', x.diag, pct(x.diag, x.insDG), 'das inseminadas nos lotes com DG')}
+      ${lin('Prenhas', x.pr, pct(x.pr, x.diag), 'das diagnosticadas')}
+      ${lin('Vazias', x.vaz, pct(x.vaz, x.diag), 'das diagnosticadas')}
+      ${x.faltou ? lin('Faltou ao DG', x.faltou, pct(x.faltou, x.insDG), 'das inseminadas nos lotes com DG') : ''}
+      ${lin('Concepção', x.pr, pct(x.pr, x.insDG), 'prenhas ÷ inseminadas com DG')}
+      ${r > 1 && expostas ? lin('Acréscimo na estação', x.pr, pct(x.pr, expostas), `das ${fN(expostas)} expostas na 1ª IATF`) : ''}
+      ${r === 1 && expostas ? lin('Prenhas sobre as expostas', x.pr, pct(x.pr, expostas), 'prenhas ÷ implantadas') : ''}`}
+      ${x.aguard ? lin('Aguardando DG', x.aguard, null, `inseminadas em ${x.nAguard} lote(s) ainda sem DG`) : ''}
+      ${x.nProt ? lin('Lotes em protocolo', x.nProt, null, 'ainda sem IA') : ''}
+    </div>${porRet}</div>`;
+}
+function painelRodadas(lotes) {
+  const maxR = Math.max(2, ...lotes.map(rod)), expostas = soma(lotes.filter(l => rod(l) === 1), l => +l.implantadas || 0);
+  const cards = []; for (let r = 1; r <= maxR; r++) cards.push(cardRodada(r, lotes.filter(l => rod(l) === r), expostas));
+  return `<div class="sec"><h2>Diagnósticos de gestação por IATF</h2></div><div class="grid2">${cards.join('')}</div>`;
 }
 function painelAnalitico(lotes) {
   const fazs = agrupar(lotes, l => l.fazenda), prots = agrupar(lotes, l => l.protocolo || 'Não informado');
