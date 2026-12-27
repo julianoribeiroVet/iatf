@@ -102,43 +102,80 @@ var Ponte = (function () {
   // Datas reais (D0, IATF, DG/D0 da ressinc.) viram ajustes de data no calendário; o que já foi feito vira manejo confirmado
   function estacaoPadrao() { var o = ls.get(K.em, null) || {}; return (o.config && o.config.estacaoAtiva) || ((o.estacoes || [])[0] || {}).id || ESTACAO_EM; }
   function emCfg() { var o = ls.get(K.em, {}) || {}; return o.config || {}; }
-  function cronoReal(c, e) {
-    var dg = n(emCfg().dgDias) || 30, nov = e.protR1 === 'pt-novilha', off1 = nov ? 9 : 10, rt1 = nov ? 7 : 8, R = Math.max(1, Math.min(3, +e.rodadas || 1));
-    var pad = {}, real = {}, d0 = e.d0, ia = addDias(d0, off1);
-    pad['R1-0'] = real['R1-0'] = d0; pad['R1-1'] = real['R1-1'] = addDias(d0, rt1); pad['R1-2'] = ia; real['R1-2'] = c.ia1 || ia;
-    var iaP = ia, iaR = real['R1-2'];
+  function numEm(v, d) { var x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(x) ? x : d; }
+  // Mesmo cronograma planejado do Estação de Monta (protocolos cadastrados, dias do DG e da ressinc. precoce)
+  function protEm(id) { var ps = emCfg().protocolos || []; for (var i = 0; i < ps.length; i++) if (ps[i].id === id) return ps[i]; return ps[0] || null; }
+  function offs(p, nov) { return p && p.manejos && p.manejos.length ? p.manejos.map(function (m) { return numEm(m.d, 0); }) : (nov ? [0, 7, 9] : [0, 8, 10]); }
+  function planoEm(e) {
+    var c = emCfg(), P1 = offs(protEm(e.protR1), e.protR1 === 'pt-novilha'), ps = emCfg().protocolos || [], pr = null;
+    for (var i = 0; i < ps.length; i++) if (ps[i].id === e.protRess) pr = ps[i];
+    var PR = pr ? offs(pr) : (ps.length ? offs(ps[0]) : P1);
+    var R = Math.max(1, Math.min(3, +e.rodadas || 1)), prec = e.ressinc !== 'convencional', dg = numEm(c.dgDias, 30), rd = numEm(c.ressDia, 22);
+    var pad = {}, ul = function (a) { return a[a.length - 1]; };
+    P1.forEach(function (d, i) { pad['R1-' + i] = addDias(e.d0, d); });
+    var ia = addDias(e.d0, ul(P1));
     for (var r = 2; r <= R; r++) {
-      var dP = addDias(iaP, dg), dR = c['d0r' + (r - 1)] || addDias(iaR, dg);
-      pad['DG' + (r - 1)] = dP; real['DG' + (r - 1)] = dR;
-      pad['R' + r + '-0'] = dP; real['R' + r + '-0'] = dR; pad['R' + r + '-1'] = addDias(dP, 8); real['R' + r + '-1'] = addDias(dR, 8);
-      iaP = addDias(dP, 10); iaR = c['ia' + r] || addDias(dR, 10); pad['R' + r + '-2'] = iaP; real['R' + r + '-2'] = iaR;
+      pad['DG' + (r - 1)] = addDias(ia, dg); var d0 = addDias(ia, prec ? rd : dg);
+      PR.forEach(function (d, i) { pad['R' + r + '-' + i] = addDias(d0, d); }); ia = addDias(d0, ul(PR));
     }
-    pad['DG' + R] = addDias(iaP, dg); real['DG' + R] = c['d0r' + R] || addDias(iaR, dg);
-    return { pad: pad, real: real, R: R };
+    pad['DG' + R] = addDias(ia, dg);
+    return { pad: pad, R: R, P1: P1, PR: PR, prec: prec, dg: dg, rd: rd };
   }
+  // mantém o número como está no calendário (ex.: "1" e não "01") quando é o mesmo lote
+  function numeroLote(c) { var a = numeroDe(c.lote), b = c._em && c._em.numeroEm, z = function (x) { return String(x || '').trim().toUpperCase().replace(/^0+(?=.)/, ''); };
+    return (b && (!a || z(a) === z(b))) ? b : (a || b || String(c.n || '')); }
+  function iaKey(p, r) { return 'R' + r + '-' + ((r === 1 ? p.P1 : p.PR).length - 1); }
   function paraEm(L) {
     return L.map(function (c) {
       var nov = /novilh/i.test(c.categoria || ''), per = PER[c.retiro] || ['Manhã', ''];
-      var e = Object.assign({ protR1: nov ? 'pt-novilha' : 'pt-vaca', rodadas: 3, ressinc: 'convencional', protRess: 'pt-ress', periodo: per[0], hora: per[1], repasse: true, touros: '', obs: '' },
+      var e = Object.assign({ protR1: nov ? 'pt-novilha' : 'pt-vaca', rodadas: 2, ressinc: 'convencional', protRess: 'pt-ress', periodo: per[0], hora: per[1], repasse: true, touros: '', obs: '' },
         clone(c._em) || {}, {
-          id: c.id, estacaoId: (c._em && c._em.estacaoId) || estacaoPadrao(), numero: numeroDe(c.lote) || (c._em && c._em.numeroEm) || String(c.n || ''), retiro: c.retiro || '',
-          categoria: CAT_EM[c.categoria] || c.categoria || '', qtd: n(vazio(c.implant) ? c.vacas : c.implant), carimbo: c.carimbo || '', ecc: c.ecc1 || '', d0: c.d0_1 || ''
+          id: c.id, estacaoId: (c._em && c._em.estacaoId) || estacaoPadrao(), numero: numeroLote(c), retiro: c.retiro || '',
+          categoria: CAT_EM[c.categoria] || c.categoria || '', qtd: n(vazio(c.implant) ? c.vacas : c.implant), carimbo: c.carimbo || '', ecc: c.ecc1 || ''
         });
       if (n(c.ressinc1) === 0 && !vazio(c.ressinc1)) e.rodadas = 1; else if (n(c.ressinc2) === 0 && !vazio(c.ressinc2)) e.rodadas = Math.min(e.rodadas, 2);
-      e.datas = Object.assign({}, e.datas || {}); e.feitos = Object.assign({}, e.feitos || {});
-      if (!e.d0) return e;
-      var cr = cronoReal(c, e);
-      Object.keys(cr.real).forEach(function (k) { if (cr.real[k] !== cr.pad[k]) e.datas[k] = cr.real[k]; else if (/^(R\d-[02]|DG\d)$/.test(k)) delete e.datas[k]; });
-      var impl = n(vazio(c.implant) ? c.vacas : c.implant);
-      for (var r = 1; r <= cr.R; r++) {
-        var ins = c['iatf' + r], base = r === 1 ? impl : n(c['ressinc' + (r - 1)]);
-        if (!vazio(ins)) {
-          ['R' + r + '-0', 'R' + r + '-1'].forEach(function (k) { if (!e.feitos[k]) e.feitos[k] = { data: cr.real[k], n: base, movs: [] }; });
-          e.feitos['R' + r + '-2'] = Object.assign({}, e.feitos['R' + r + '-2'] || { movs: [] }, { data: cr.real['R' + r + '-2'], n: n(ins) });
+      var D = e.datas = Object.assign({}, e.datas || {}), F = e.feitos = Object.assign({}, e.feitos || {});
+      var base = c._em && c._em.d0Base;
+      if (base) {
+        e.d0 = base;
+        if (c.d0_1 && c.d0_1 !== (D['R1-0'] || base)) { // o D0 mudou no cadastro: o protocolo da 1ª rodada segue o novo D0
+          e.d0 = c.d0_1; Object.keys(D).forEach(function (k) { if (/^R1-/.test(k)) delete D[k]; });
         }
-        if (r <= 3 && !vazio(c['diag' + r])) e.feitos['DG' + r] = Object.assign({}, e.feitos['DG' + r] || { movs: [] }, { data: cr.real['DG' + r], n: n(c['diag' + r]), prenhes: n(c['pren' + r]) });
+      } else e.d0 = c.d0_1 || '';
+      if (!e.d0) return e;
+      var p = planoEm(e), eff = function (k) { return D[k] || p.pad[k]; };
+      var put = function (k, v) { if (v === p.pad[k]) delete D[k]; else D[k] = v; };
+      var muda = function (k, v) { return v && v !== eff(k) && !(F[k] && F[k].data === v); };
+      var dgReg = function (r) { return (r === p.R || !p.prec) ? c['d0r' + r] : null; };
+      // datas do cadastro (D0, IA, DG/D0 da ressinc.) viram datas do calendário; sem mudança, o calendário fica como está
+      var moveu = false, ant = eff('R1-0');
+      for (var r = 1; r <= p.R; r++) {
+        var O = r === 1 ? p.P1 : p.PR, kIa = iaKey(p, r);
+        if (r > 1) {
+          var kDg = 'DG' + (r - 1), k0 = 'R' + r + '-0', reg = c['d0r' + (r - 1)];
+          var dgN = dgReg(r - 1) || (moveu ? addDias(ant, p.dg) : null);
+          if (muda(kDg, dgN)) put(kDg, dgN);
+          var d0N = reg || (moveu ? addDias(ant, p.prec ? p.rd : p.dg) : null);
+          if (muda(k0, d0N)) { put(k0, d0N); for (var i = 1; i < O.length - 1; i++) put('R' + r + '-' + i, addDias(d0N, O[i])); moveu = true; } else moveu = false;
+          ant = eff(k0);
+        }
+        var iaN = c['ia' + r] || (moveu ? addDias(ant, O[O.length - 1]) : null);
+        if (muda(kIa, iaN)) { put(kIa, iaN); moveu = true; } else moveu = false;
+        ant = eff(kIa);
       }
-      if (!vazio(c.totalDG)) e.feitos.DGF = Object.assign({}, e.feitos.DGF || { movs: [] }, { data: c.dataDG || '', n: n(c.totalDG), prenhes: n(c.prenDG) });
+      var dgF = dgReg(p.R) || (moveu ? addDias(ant, p.dg) : null);
+      if (muda('DG' + p.R, dgF)) put('DG' + p.R, dgF);
+      // o que já foi feito vira manejo confirmado (números do cadastro)
+      var impl = n(vazio(c.implant) ? c.vacas : c.implant);
+      for (r = 1; r <= p.R; r++) {
+        var O2 = r === 1 ? p.P1 : p.PR, kI = iaKey(p, r), ins = c['iatf' + r], qb = r === 1 ? impl : n(c['ressinc' + (r - 1)]);
+        if (!vazio(ins)) {
+          for (var j = 0; j < O2.length - 1; j++) { var kk = 'R' + r + '-' + j; if (!F[kk]) F[kk] = { data: eff(kk), n: qb, movs: [] }; }
+          F[kI] = Object.assign({}, F[kI] || { movs: [] }, { data: c['ia' + r] || (F[kI] && F[kI].data) || eff(kI), n: n(ins) });
+        }
+        if (r <= 3 && !vazio(c['diag' + r])) F['DG' + r] = Object.assign({}, F['DG' + r] || { movs: [] }, { data: dgReg(r) || (F['DG' + r] && F['DG' + r].data) || eff('DG' + r), n: n(c['diag' + r]), prenhes: n(c['pren' + r]) });
+      }
+      if (!vazio(c.totalDG)) F.DGF = Object.assign({}, F.DGF || { movs: [] }, { data: c.dataDG || '', n: n(c.totalDG), prenhes: n(c.prenDG) });
       return e;
     });
   }
@@ -153,21 +190,23 @@ var Ponte = (function () {
       c.retiro = e.retiro; c.categoria = cat; c.carimbo = e.carimbo || '';
       if (n(e.qtd) !== n(vazio(c.implant) ? c.vacas : c.implant)) { c.implant = n(e.qtd); if (vazio(c.vacas)) c.vacas = n(e.qtd); }
       if (!vazio(e.ecc)) c.ecc1 = e.ecc; else delete c.ecc1;
-      if (e.d0) c.d0_1 = e.d0; else delete c.d0_1;
-      // datas ajustadas e manejos confirmados no calendário voltam para o cadastro
+      if (!e.d0) delete c.d0_1;
+      // datas e manejos confirmados no calendário voltam para o cadastro
       if (e.d0) {
-        var cr = cronoReal(c, e), D = e.datas || {}, f = e.feitos || {}, mudou = function (k) { return D[k] && D[k] !== cr.real[k]; };
-        for (var r = 1; r <= cr.R; r++) {
-          var kIa = 'R' + r + '-2', kDg = 'DG' + r, k0 = 'R' + r + '-0';
-          if (f[kIa]) { c['ia' + r] = f[kIa].data || cr.real[kIa]; if (f[kIa].n != null) c['iatf' + r] = n(f[kIa].n); }
-          else if (mudou(kIa)) c['ia' + r] = D[kIa];
-          if (r <= 3 && f[kDg]) { c['d0r' + r] = f[kDg].data || cr.real[kDg]; c['diag' + r] = n(f[kDg].n); c['pren' + r] = n(f[kDg].prenhes); }
-          else if (r <= 3 && mudou(kDg)) c['d0r' + r] = D[kDg];
-          if (r > 1 && mudou(k0)) c['d0r' + (r - 1)] = D[k0];
+        var p = planoEm(e), D = e.datas || {}, f = e.feitos || {}, eff = function (k) { return D[k] || p.pad[k]; };
+        c.d0_1 = eff('R1-0');
+        for (var r = 1; r <= p.R; r++) {
+          var kIa = iaKey(p, r), kDg = 'DG' + r, k0 = 'R' + r + '-0';
+          if (r > 1 && (f[k0] || D[k0] || c['d0r' + (r - 1)])) c['d0r' + (r - 1)] = (f[k0] && f[k0].data) || eff(k0);
+          if (f[kIa]) { c['ia' + r] = f[kIa].data || eff(kIa); if (f[kIa].n != null) c['iatf' + r] = n(f[kIa].n); }
+          else if (D[kIa] || c['ia' + r]) c['ia' + r] = eff(kIa);
+          var dgDoCad = r === p.R || !p.prec;
+          if (r <= 3 && f[kDg]) { c['diag' + r] = n(f[kDg].n); c['pren' + r] = n(f[kDg].prenhes); if (dgDoCad) c['d0r' + r] = f[kDg].data || eff(kDg); }
+          else if (dgDoCad && (D[kDg] || c['d0r' + r])) c['d0r' + r] = eff(kDg);
         }
         if (f.DGF) { c.dataDG = f.DGF.data; c.totalDG = n(f.DGF.n); c.prenDG = n(f.DGF.prenhes); }
       }
-      c._em = extras(e, EM_MAP); c._em.estacaoId = e.estacaoId; if (e.numero) c._em.numeroEm = e.numero;
+      c._em = extras(e, EM_MAP); c._em.estacaoId = e.estacaoId; c._em.d0Base = e.d0 || ''; if (e.numero) c._em.numeroEm = e.numero;
       return c;
     });
   }
@@ -291,7 +330,7 @@ var Ponte = (function () {
     var casados = 0, novos = [], usados = {};
     (d.lotes || []).forEach(function (e) {
       var c = porChave[nn(e.numero) + '|' + e.retiro];
-      if (c && !usados[c.id]) { usados[c.id] = true; casados++; c._em = extras(e, EM_MAP); c._em.estacaoId = e.estacaoId; if (e.numero) c._em.numeroEm = e.numero; }
+      if (c && !usados[c.id]) { usados[c.id] = true; casados++; c._em = extras(e, EM_MAP); c._em.estacaoId = e.estacaoId; c._em.d0Base = e.d0 || ''; if (e.numero) c._em.numeroEm = e.numero; }
       else novos.push(e);
     });
     var L = C.concat(deEm(novos, C));
