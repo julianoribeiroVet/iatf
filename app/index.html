@@ -245,7 +245,7 @@ async function abrir(id){
   var item = MENU.find(function(m){return m.id===id}) || SUB[id];
   if(!item||!podeVer(id)){id=podeVer('inicio')?'inicio':'lotes';item=MENU.find(function(m){return m.id===id})}
   // sai do módulo atual: o que mudou nele vai para o cadastro único
-  if(modAtual && FR[modAtual]){ if(Ponte.recolher(modAtual)) topo(); FR[modAtual].__sig=assinatura(modAtual); setTimeout(sincronizar,0); }
+  if(modAtual && FR[modAtual]){ if(Ponte.recolher(modAtual)) topo(); var av=Ponte.aviso(); if(av) aviso(av); FR[modAtual].__sig=assinatura(modAtual); setTimeout(sincronizar,0); }
   atual=id;
   var menuId = SUB[id] ? 'config' : id;
   document.querySelectorAll('#menu a').forEach(function(a){a.classList.toggle('on',a.dataset.id===menuId)});

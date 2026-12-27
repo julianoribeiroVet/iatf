@@ -185,8 +185,10 @@ var Ponte = (function () {
   function estavel(v) { if (Array.isArray(v)) return '[' + v.map(estavel).join(',') + ']'; if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(function (k) { return v[k] !== undefined && v[k] !== null; }).map(function (k) { return JSON.stringify(k) + ':' + estavel(v[k]); }).join(',') + '}'; return JSON.stringify(v === undefined ? null : v); }
   function assinaturaLote(l) { var o = {}; Object.keys(l).forEach(function (k) { if (SEM.indexOf(k) < 0) o[k] = l[k]; }); return estavel(o); }
   // Grava nos lotes (e na nuvem) o que mudou no Gestão à Vista ou no Calendário
-  function aplicar(Lnovo) {
-    var g = gdl(); if (!g) return 0;
+  // Segurança: o Calendário e o Gestão à Vista nunca excluem lotes, e não criam lotes em massa
+  var avisoPonte = null;
+  function aplicar(Lnovo, opc) {
+    opc = opc || {}; var g = gdl(); if (!g) return 0;
     var G = lotesG(), porId = {}; G.forEach(function (l) { porId[l.id] = l; });
     var Gn = paraGdl(Lnovo), cPor = {}; Lnovo.forEach(function (c) { cPor[c.id] = c; });
     var salvar = [], vistos = {};
@@ -201,8 +203,16 @@ var Ponte = (function () {
       vistos[r.id] = true;
       if (!ant || assinaturaLote(ant) !== assinaturaLote(novo)) salvar.push(novo);
     });
-    var ids = new Set(Lnovo.map(function (c) { return c.id; })), excluir = [];
-    G.forEach(function (l) { if (!vistos[l.id]) { var r = l, k = 0; while (r.origemId && porId[r.origemId] && k++ < 6) r = porId[r.origemId]; if (!ids.has(r.id) || r !== l) excluir.push(l.id); } });
+    var novosRaiz = salvar.filter(function (l) { return !porId[l.id] && !l.origemId; });
+    var limite = opc.maxNovos == null ? 3 : opc.maxNovos;
+    if (novosRaiz.length > limite) {
+      var bloq = {}; novosRaiz.forEach(function (l) { bloq[l.id] = 1; });
+      salvar = salvar.filter(function (l) { return !bloq[l.id] && !(l.origemId && bloq[l.origemId]) && porId[l.id]; });
+      avisoPonte = novosRaiz.length + ' lotes novos não foram criados. Cadastre lotes novos na tela Lotes.';
+    }
+    var excluir = [];
+    if (opc.excluir) { var ids = new Set(Lnovo.map(function (c) { return c.id; }));
+      G.forEach(function (l) { if (!vistos[l.id]) { var r = l, k = 0; while (r.origemId && porId[r.origemId] && k++ < 6) r = porId[r.origemId]; if (!ids.has(r.id) || r !== l) excluir.push(l.id); } }); }
     salvar.sort(function (a, b) { return (a.rodada || 1) - (b.rodada || 1); });
     if (salvar.length) g.Dados.salvar(salvar);
     if (excluir.length) g.Dados.excluir(excluir);
@@ -237,7 +247,7 @@ var Ponte = (function () {
       var C = canon(), mud = (o.lotes || []).filter(function (e) { return antes[e.id] !== estavel(e); }), idsAgora = {};
       (o.lotes || []).forEach(function (e) { idsAgora[e.id] = true; });
       var conv = {}; deEm(mud, C).forEach(function (c) { conv[c.id] = c; });
-      var L = C.filter(function (c) { return idsAgora[c.id] || !(c.id in antes); }).map(function (c) { return conv[c.id] || c; });
+      var L = C.map(function (c) { return conv[c.id] || c; });
       Object.keys(conv).forEach(function (id) { if (!C.some(function (c) { return c.id === id; })) L.push(conv[id]); });
       snap.estacao = sigE; return aplicar(L) > 0;
     }
@@ -287,7 +297,7 @@ var Ponte = (function () {
     var L = C.concat(deEm(novos, C));
     var o = { config: d.config || {}, estacoes: d.estacoes || [], produtos: d.produtos || [], semen: d.semen || [], botijoes: d.botijoes || [], movs: d.movs || [], lotes: [] };
     ls.set(K.em, cfgEm(o));
-    var n = aplicar(L);
+    var n = aplicar(L, { maxNovos: 10 });
     entregar('estacao');
     return { casados: casados, novos: novos.map(function (e) { return 'Lote ' + e.numero + ' · ' + e.retiro; }), gravados: n };
   }
@@ -371,5 +381,5 @@ var Ponte = (function () {
   }
 
   return { K: K, iniciar: iniciar, recolher: recolher, entregar: entregar, canon: canon, aplicar: aplicar, paraGdl: paraGdl, deGdl: deGdl, paraEm: paraEm, deEm: deEm, mesclar: mesclar,
-    dadosFazenda: dadosFazenda, importarEm: importarEm, salvarFazenda: salvarFazenda, backup: backup, sincronizar: sincronizar, gav: gav, ls: ls, gdl: gdl, ultimaSinc: function () { return ultimaSinc; } };
+    dadosFazenda: dadosFazenda, importarEm: importarEm, aviso: function () { var a = avisoPonte; avisoPonte = null; return a; }, salvarFazenda: salvarFazenda, backup: backup, sincronizar: sincronizar, gav: gav, ls: ls, gdl: gdl, ultimaSinc: function () { return ultimaSinc; } };
 })();
