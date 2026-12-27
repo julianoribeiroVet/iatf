@@ -267,7 +267,7 @@ var Ponte = (function () {
   }
   async function iniciar(janelaLotes) {
     fonte = janelaLotes;
-    if (!ls.raw(K.gav)) { try { var seed = await fetch('m/seed.json').then(function (r) { return r.json(); }); ls.set(K.gav, { cfg: seed.cfg, lotes: [] }); } catch (e) { ls.set(K.gav, { cfg: {}, lotes: [] }); } }
+    if (!ls.raw(K.gav)) ls.set(K.gav, { cfg: {}, lotes: [] });
     var em = cfgEm(ls.get(K.em, null) || { config: {}, estacoes: [], lotes: [], produtos: [], semen: [], botijoes: [], movs: [] });
     ls.set(K.em, em);
   }
@@ -357,6 +357,9 @@ var Ponte = (function () {
     try {
       var r = await sb.from('gi_docs').select('chave,valor,versao'); if (r.error) throw r.error;
       var rem = {}; (r.data || []).forEach(function (x) { rem[x.chave] = x; });
+      // O administrador zerou os dados na nuvem: limpa este aparelho antes de enviar qualquer coisa
+      var rz = rem.reset && rem.reset.valor && rem.reset.valor.em;
+      if (rz && rz !== ls.raw('gi.reset')) return { ok: true, reset: rz };
       for (var chave in DOCS) {
         if (opc && opc.pular && DOCS[chave].mod === opc.pular) continue; // a tela aberta sincroniza ao sair dela
         var D = DOCS[chave], local = D.ler(), baseRaw = ls.raw('gi.base.' + chave), base = baseRaw ? JSON.parse(baseRaw) : undefined, rr = rem[chave];
@@ -380,6 +383,11 @@ var Ponte = (function () {
     finally { sincronizando = false; }
   }
 
+  function zerarAparelho(marca) {
+    var fixos = [K.gav, K.em, K.est, 'integrado.tema.v1', 'giatf.nuvem.lotes.v1', 'giatf.nuvem.fila.v1', 'giatf.dados.v1', 'gav-view', 'gav-last-backup', 'gav-backup-snooze'];
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('gi.base.') === 0 || fixos.indexOf(k) >= 0) localStorage.removeItem(k); }); } catch (e) {}
+    ls.set('gi.reset', marca);
+  }
   return { K: K, iniciar: iniciar, recolher: recolher, entregar: entregar, canon: canon, aplicar: aplicar, paraGdl: paraGdl, deGdl: deGdl, paraEm: paraEm, deEm: deEm, mesclar: mesclar,
-    dadosFazenda: dadosFazenda, importarEm: importarEm, aviso: function () { var a = avisoPonte; avisoPonte = null; return a; }, salvarFazenda: salvarFazenda, backup: backup, sincronizar: sincronizar, gav: gav, ls: ls, gdl: gdl, ultimaSinc: function () { return ultimaSinc; } };
+    dadosFazenda: dadosFazenda, importarEm: importarEm, aviso: function () { var a = avisoPonte; avisoPonte = null; return a; }, salvarFazenda: salvarFazenda, backup: backup, sincronizar: sincronizar, zerarAparelho: zerarAparelho, gav: gav, ls: ls, gdl: gdl, ultimaSinc: function () { return ultimaSinc; } };
 })();

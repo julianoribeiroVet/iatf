@@ -451,6 +451,7 @@ async function sincronizar(){
   var g=G();if(!navigator.onLine){estadoSync('Sem internet · dados salvos no aparelho');return}
   if(!g||g.S.modo!=='nuvem'){estadoSync('Modo local');return}
   var r=await Ponte.sincronizar({pular:modAtual});
+  if(r&&r.reset){Ponte.zerarAparelho(r.reset);aviso('Os dados do app foram zerados pelo administrador. Recarregando…');setTimeout(function(){location.reload()},1200);return}
   if(r&&r.ok){var h=new Date();estadoSync('Online · sincronizado às '+String(h.getHours()).padStart(2,'0')+':'+String(h.getMinutes()).padStart(2,'0'));
     Object.keys(r.mudou||{}).forEach(function(m){if(FR[m]&&m!==modAtual){FR[m].remove();delete FR[m]}});
     aplicarTemaShell(lerTema());

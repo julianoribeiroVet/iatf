@@ -1,5 +1,5 @@
 /* Gestão Reprodutiva IATF — funciona sem internet e avisa quando há versão nova */
-const VERSAO = 'gi-v1.0.5';
+const VERSAO = 'gi-v1.0.6';
 const ARQUIVOS = [
  "./",
  "bridge.js",
@@ -29,7 +29,6 @@ const ARQUIVOS = [
  "m/lotes/index.html",
  "m/lotes/manifest.webmanifest",
  "m/lotes/supabase-config.js",
- "m/seed.json",
  "m/shim.js",
  "manifest.webmanifest",
  "vendor/chart.umd.js",
