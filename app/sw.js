@@ -1,5 +1,5 @@
 /* Gestão Reprodutiva IATF — funciona sem internet e avisa quando há versão nova */
-const VERSAO = 'gi-v1.0.3';
+const VERSAO = 'gi-v1.0.4';
 const ARQUIVOS = [
  "./",
  "bridge.js",

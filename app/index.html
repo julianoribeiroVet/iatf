@@ -113,6 +113,20 @@ body.entrar nav.lado{display:none}
 .qrMini .qrBox{margin:0;padding:6px;border-radius:10px;flex:none}
 .qrMini .qrBox svg{width:84px;height:84px}
 .qrMini h2{font-size:15px}
+#lanc{position:fixed;inset:0;z-index:32;background:rgba(10,12,30,.55);display:none;align-items:center;justify-content:center;padding:14px}
+#lanc.on{display:flex}
+#lanc .cx{background:#fff;border-radius:16px;max-width:520px;width:100%;box-shadow:0 12px 40px rgba(0,0,40,.3);max-height:94vh;display:flex;flex-direction:column;overflow:hidden}
+#lanc .cab{background:var(--navy);color:#fff;padding:14px 18px}
+#lanc .cab small{display:block;opacity:.8;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+#lanc .cab b{font-size:16.5px}
+#lanc .corpo2{padding:12px 18px;overflow:auto}
+#lanc .info{font-size:13px;color:var(--ink2);margin:0 0 8px}
+#lanc table{width:100%;border-collapse:collapse;font-size:14px}
+#lanc td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+#lanc td:first-child{color:var(--ink2);width:45%}
+#lanc td:last-child{font-weight:600}
+#lanc .pe{display:flex;gap:10px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line);background:#fafbfe}
+#lanc .pe .btn{min-width:120px;padding:11px 16px;font-size:14.5px}
 </style>
 </head>
 <body>
@@ -138,6 +152,7 @@ body.entrar nav.lado{display:none}
   <div class="pags" id="pvPags"></div>
 </div>
 <div id="qrModal" role="dialog" aria-modal="true" aria-label="Instalar no celular"><div class="cx"><h2 style="margin:0 0 2px;font-size:18px">Instalar no celular</h2><p class="sub" style="margin:0;color:var(--ink2);font-size:13px">Aponte a câmera do celular para o código</p><div id="qrArea"></div><div class="acts" style="justify-content:center"><button type="button" class="btn" data-qr="copiar">Copiar link</button><button type="button" class="btn" data-qr="whats">Enviar no WhatsApp</button><button type="button" class="btn" data-qr="baixar">Baixar imagem</button><button type="button" class="btn pri" data-qr="fechar">Fechar</button></div><div class="msg" id="qrMsg"></div></div></div>
+<div id="lanc" role="dialog" aria-modal="true" aria-label="Confira antes de gravar"><div class="cx"><div class="cab"><small>Confira antes de gravar</small><b id="lcTit"></b></div><div class="corpo2"><p class="info" id="lcInfo"></p><table id="lcTab"></table></div><div class="pe"><button type="button" class="btn" id="lcRefazer">Refazer</button><button type="button" class="btn pri" id="lcOk">Confirmar</button></div></div></div>
 <div id="atual" role="status"><span><b>Nova versão do app disponível.</b> Toque para atualizar.</span><button type="button" class="btn pri" id="btAtual">Atualizar agora</button></div>
 <div id="aviso" role="status"></div>
 <script src="bridge.js"></script>
@@ -303,6 +318,22 @@ window.__importarEm=function(d){
     abrir(atual||'calendario');
   }catch(e){console.error(e);aviso('Não consegui importar este backup: '+(e.message||e))}
 };
+
+/* ---------- Prévia de cada lançamento: Confirmar ou Refazer ---------- */
+var LC=null;
+window.__previaLanc=function(r){
+  if(LC)LC(false);
+  $('#lcTit').textContent=r.titulo||'Lançamento';
+  $('#lcInfo').textContent=(r.info||[]).join(' · ');$('#lcInfo').style.display=(r.info&&r.info.length)?'':'none';
+  $('#lcTab').innerHTML=(r.linhas&&r.linhas.length?r.linhas:[['Lançamento','sem campos preenchidos']]).map(function(l){return '<tr><td>'+esc(l[0])+'</td><td>'+esc(l[1])+'</td></tr>'}).join('');
+  $('#lanc').classList.add('on');setTimeout(function(){$('#lcOk').focus()},30);
+  return new Promise(function(ok){LC=ok});
+};
+function fecharLanc(v){$('#lanc').classList.remove('on');var r=LC;LC=null;if(r)r(v)}
+$('#lcOk').addEventListener('click',function(){fecharLanc(true)});
+$('#lcRefazer').addEventListener('click',function(){fecharLanc(false)});
+$('#lanc').addEventListener('click',function(e){if(e.target.id==='lanc')fecharLanc(false)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('#lanc').classList.contains('on'))fecharLanc(false)});
 
 /* ---------- QR code para instalar no celular ---------- */
 function urlApp(){var u=location.href.split('#')[0].split('?')[0];return u.replace(/index\.html$/,'')}

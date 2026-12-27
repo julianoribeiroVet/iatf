@@ -908,7 +908,7 @@ function vLoteForm() {
       <label class="f"><span>Qtd. inseminada</span><input type="number" name="inseminadas" inputmode="numeric" min="0" value="${h(v.inseminadas)}"><small>Preencha no dia da IA</small></label></div>
     <div class="row2"><label class="f"><span>Faltou IA (qtd.)</span><input type="number" name="faltouIA" inputmode="numeric" min="0" value="${h(v.faltouIA ?? '')}"><small>Implantadas que não vieram à IATF</small></label><div></div></div>
     <div class="err" id="fErr"></div>
-    <div class="acts"><button type="button" class="btn" data-act="voltar">Cancelar</button><button class="btn pri" type="submit">${novo ? 'Cadastrar lote' : 'Salvar'}</button></div>
+    <div class="acts"><button type="button" class="btn" data-act="voltar">Cancelar</button><button class="btn pri" type="submit">${'Salvar'}</button></div>
   </form>`;
 }
 posRender.loteForm = () => {

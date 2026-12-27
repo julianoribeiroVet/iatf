@@ -119,3 +119,61 @@
   document.addEventListener('DOMContentLoaded', aplicar);
   window.addEventListener('storage', function (e) { if (e.key === KT) aplicar(); });
 })();
+
+/* Salvar → prévia → Confirmar ou Refazer, em todas as movimentações */
+(function () {
+  var P = null; try { if (window.parent !== window && window.parent.__previaLanc) P = window.parent; } catch (e) {}
+  if (!P) return;
+  var p = location.pathname, mod = /\/m\/lotes\//.test(p) ? 'lotes' : /\/m\/estacao\//.test(p) ? 'estacao' : /\/m\/estoque\//.test(p) ? 'estoque' : '';
+  function elegivel(f, botao) {
+    var txt = ((botao && botao.textContent) || '').trim();
+    if (/Apagar|Importar|Restaurar|Entrar|senha/i.test(txt)) return false;
+    if (mod === 'lotes') return ['lote', 'dg', 'dgfinal', 'ia'].indexOf(f.dataset.form) >= 0;
+    if (mod === 'estacao') return ['fConf', 'fMov', 'fAjuste', 'fLote'].indexOf(f.id) >= 0;
+    if (mod === 'estoque') return !!f.closest('#dlg');
+    return false;
+  }
+  function limpa(t) { return String(t || '').replace(/\s+/g, ' ').replace(/\s*\*\s*$/, '').trim(); }
+  function rotulo(el) { var r0 = rotulo0(el); return r0.split(/\s\*|\s\+\s/)[0].replace(/[↑↓]\s*/g, '').trim(); }
+  function rotulo0(el) {
+    var lb = el.closest('label');
+    if (lb) { var t = ''; for (var i = 0; i < lb.childNodes.length && !t; i++) { var n = lb.childNodes[i]; if (n.nodeType === 3) t = limpa(n.textContent); else if (n.nodeType === 1 && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(n.tagName) && !n.querySelector('input,select,textarea')) t = limpa(n.textContent); } if (t) return t; }
+    if (el.id) { var l2 = el.ownerDocument.querySelector('label[for="' + el.id + '"]'); if (l2) return limpa(l2.textContent); }
+    var td = el.closest('td'); if (td) { var tr = td.parentNode, i = [].indexOf.call(tr.children, td), tb = td.closest('table'), th = tb && tb.querySelector('thead tr') && tb.querySelector('thead tr').children[i]; var lin = tr.querySelector('td'); if (th) return limpa(th.textContent) + (lin && lin !== td ? ' · ' + limpa(lin.textContent).slice(0, 40) : ''); }
+    return limpa(el.getAttribute('aria-label') || el.placeholder || el.name || '');
+  }
+  function valor(el) {
+    if (el.tagName === 'SELECT') { var o = el.options[el.selectedIndex]; return o ? limpa(o.textContent) : ''; }
+    if (el.type === 'checkbox') return el.checked ? 'Sim' : 'Não';
+    if (el.type === 'radio') return el.checked ? (rotulo(el) || el.value) : '';
+    var v = String(el.value || '').trim();
+    if (el.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v)) v = v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4);
+    return v;
+  }
+  function resumo(f) {
+    var linhas = [], vistos = {};
+    f.querySelectorAll('input,select,textarea').forEach(function (el) {
+      if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button' || el.type === 'file' || el.disabled) return;
+      if (!(el.offsetWidth || el.offsetHeight || el.getClientRects().length)) return;
+      if (el.type === 'radio' && !el.checked) return;
+      var r = rotulo(el), v = valor(el); if (!v || !r) return;
+      if (vistos[r]) return; vistos[r] = 1; linhas.push([r, v]);
+    });
+    var caixa = f.closest('#dlg, .modal, #sheet, [role=dialog], .card') || f, h = caixa.querySelector('h1,h2,h3') || (f.ownerDocument.querySelector('#sheet h2'));
+    var titulo = h ? limpa(h.textContent) : 'Lançamento';
+    var info = []; caixa.querySelectorAll('.sub, .small.muted, .muted').forEach(function (x, i) { if (i < 2 && x.textContent.trim().length < 140 && !x.querySelector('input,select')) info.push(limpa(x.textContent)); });
+    return { titulo: titulo, info: info.filter(Boolean).slice(0, 2), linhas: linhas };
+  }
+  document.addEventListener('submit', function (e) {
+    var f = e.target, b = e.submitter || null;
+    if (f.__ok) { f.__ok = false; return; }
+    if (!elegivel(f, b)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    P.__previaLanc(resumo(f)).then(function (ok) {
+      if (!ok) { var x = f.querySelector('input:not([type=hidden]),select,textarea'); if (x) try { x.focus(); } catch (er) {} return; }
+      f.__ok = true;
+      if (f.requestSubmit) { try { b ? f.requestSubmit(b) : f.requestSubmit(); return; } catch (er) {} }
+      f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+  }, true);
+})();
