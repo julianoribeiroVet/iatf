@@ -108,6 +108,11 @@ body.entrar nav.lado{display:none}
 .qrPassos b{display:block;margin-top:4px}
 .qrPassos ol{margin:4px 0 0;padding-left:18px}
 @media (max-width:820px){.top .btq span{display:none}}
+.qrMini{padding:12px 14px}
+.qrMini .qrLinha{display:flex;align-items:center;gap:14px}
+.qrMini .qrBox{margin:0;padding:6px;border-radius:10px;flex:none}
+.qrMini .qrBox svg{width:84px;height:84px}
+.qrMini h2{font-size:15px}
 </style>
 </head>
 <body>
@@ -299,6 +304,7 @@ function blocoQr(){var u=urlApp();return '<div class="qrBox">'+qrSvg(u)+'</div><
 function abrirQr(){$('#qrArea').innerHTML=blocoQr();$('#qrMsg').textContent='';$('#qrModal').classList.add('on')}
 async function acaoQr(a,msg){var u=urlApp();
   if(a==='fechar'){$('#qrModal').classList.remove('on');return}
+  if(a==='passos'){abrirQr();return}
   if(a==='copiar'){try{await navigator.clipboard.writeText(u);msg.textContent='Link copiado.'}catch(e){msg.textContent=u}return}
   if(a==='whats'){var t='Instale o app Gestão Reprodutiva IATF: abra este link no celular e toque em "Instalar app" (ou "Adicionar à tela inicial"): '+u;window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');return}
   if(a==='baixar'){var q=qrcode(0,'M');q.addData(u);q.make();var n=q.getModuleCount(),cel=14,m=4,lado=(n+m*2)*cel,W=lado+120,H=lado+230,c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d');
@@ -341,7 +347,7 @@ function desenharCfg(){
   var f=Ponte.dadosFazenda();
   var faz=(f.fazendas&&f.fazendas.length?f.fazendas:[{sigla:'AF',nome:'Água Funda'},{sigla:'PO',nome:'Pontal'},{sigla:'SE',nome:'Seringa'},{sigla:'PL',nome:'Placa'}]);
   var at=function(id,t,s){return '<button type="button" class="atalho" data-sub="'+id+'"><b>'+esc(t)+'</b><span>'+esc(s)+'</span></button>'};
-  var cardQr='<div class="card"><h2>Instalar no celular</h2><p class="sub">Mostre este código para a equipe ler com a câmera do celular.</p><div style="text-align:center">'+blocoQr()+'<div class="acts" style="justify-content:center"><button type="button" class="btn" data-qrc="copiar">Copiar link</button><button type="button" class="btn" data-qrc="whats">Enviar no WhatsApp</button><button type="button" class="btn pri" data-qrc="baixar">Baixar imagem para imprimir</button></div><div class="msg" id="qrcMsg"></div></div></div>';
+  var cardQr='<div class="card qrMini"><div class="qrLinha"><div class="qrBox">'+qrSvg(urlApp())+'</div><div style="min-width:0;flex:1"><h2>Instalar no celular</h2><p class="sub" style="margin-bottom:8px">Leia o código com a câmera do celular e toque em "Instalar app".</p><div class="acts" style="margin-top:0"><button type="button" class="btn sm" data-qrc="copiar">Copiar link</button><button type="button" class="btn sm" data-qrc="whats">WhatsApp</button><button type="button" class="btn sm" data-qrc="baixar">Imprimir QR</button><button type="button" class="btn sm" data-qrc="passos">Passo a passo</button></div><div class="msg" id="qrcMsg" style="min-height:0"></div></div></div></div>';
   $('#cfg').innerHTML =
    '<div class="card"><h2>Fazenda e estação de monta</h2><p class="sub">Vale para todas as partes do app: lotes, diagnósticos, calendário, Gestão à Vista e estoque.</p>'+
    '<div class="linha"><label class="c">Nome da fazenda<input id="cNome" value="'+esc(f.nome)+'"></label><label class="c">Estação de monta<input id="cEst" value="'+esc(f.estacao)+'"></label></div>'+
