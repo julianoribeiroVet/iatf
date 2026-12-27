@@ -66,6 +66,7 @@ table.ret input{width:100%;font:inherit;font-size:14px;padding:7px 9px;border:1p
 .btn{border:1px solid #cfd4e4;background:#fff;border-radius:9px;padding:9px 14px;font-weight:600;font-size:13.5px;color:var(--ink)}
 .btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}
 .btn.perigo{color:#b3261e;border-color:#efc4c0}
+#xExcluir:not(:disabled){background:#b3261e;border-color:#b3261e;color:#fff}#xExcluir:disabled{opacity:.55;cursor:not-allowed}
 .btn.sm{padding:5px 9px;font-size:12.5px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .msg{font-size:13px;color:var(--acc);margin-top:8px;min-height:1em}
@@ -405,12 +406,20 @@ function desenharCfg(){
    at('cfg-est','Estoque de sêmen','Botijões, canecas, raças, destinos, estoque mínimo e backup do estoque')+
    '</div></div>'+
    '<div class="card"><h2>Backup de tudo</h2><p class="sub">Um arquivo só com lotes, diagnósticos, calendário, Gestão à Vista, estoque de sêmen e hormônios.</p>'+
-   '<div class="acts"><button type="button" class="btn pri" id="bBaixar">Baixar backup (.json)</button></div><div class="msg" id="bMsg"></div><p class="sub" style="margin-top:10px">Os dados ficam na nuvem e em cada aparelho. Sem sinal, o app continua funcionando e envia tudo quando a internet voltar.</p></div>';
+   '<div class="acts"><button type="button" class="btn pri" id="bBaixar">Baixar backup (.json)</button></div><div class="msg" id="bMsg"></div><p class="sub" style="margin-top:10px">Os dados ficam na nuvem e em cada aparelho. Sem sinal, o app continua funcionando e envia tudo quando a internet voltar.</p></div>'+
+   (ehAdmin()?'<div class="card" id="cardExcluir" style="border-color:#e8b4b0"><h2 style="color:#b3261e">Excluir todos os dados</h2>'+
+   '<p class="sub">Apaga da nuvem e de todos os aparelhos: lotes, diagnósticos, calendário, Gestão à Vista, estoque de sêmen e hormônios. Ficam guardados os usuários, as permissões e as cores do layout. Não dá para desfazer.</p>'+
+   '<div class="acts" style="margin-top:0"><button type="button" class="btn sm" id="xBackup">1. Baixar backup antes</button></div>'+
+   '<label class="c" style="max-width:320px;margin-top:10px">2. Digite EXCLUIR para confirmar<input id="xConf" autocomplete="off" autocapitalize="characters" placeholder="EXCLUIR"></label>'+
+   '<div class="acts"><button type="button" class="btn perigo" id="xExcluir" disabled>3. Excluir todos os dados</button></div><div class="msg" id="xMsg"></div></div>':'');
   if(!pode('cfg')){[].forEach.call($('#cfg').querySelectorAll('#cardCores, .card:first-child'),function(c){c.remove()})}
   $('#cfg').insertAdjacentHTML('afterbegin',cardQr);
   if(!pode('usu')){var u=$('#cfg [data-sub="cfg-usuarios"]');if(u)u.remove()}
   if(!pode('cfg')){var gv=$('#cfg [data-sub="cfg-gav"]');if(gv)gv.remove()}
 }
+function ehAdmin(){var g=G();if(!g||!g.S||g.S.modo!=='nuvem')return true;return !!(g.S.user&&g.S.user.perfil==='Administrador')}
+// Fecha todas as telas (para nada regravar dados antigos), limpa este aparelho e recarrega
+function zerarEReiniciar(marca,txt){Object.keys(FR).forEach(function(k){try{FR[k].remove()}catch(e){}delete FR[k]});modAtual=null;Ponte.zerarAparelho(marca);try{localStorage.removeItem('giatf.ui.v1')}catch(e){}if(txt)aviso(txt);setTimeout(function(){location.reload()},txt?1200:300)}
 function linhaRet(r){return '<tr><td style="width:90px"><input class="rs" maxlength="4" placeholder="Sigla" value="'+esc(r.sigla)+'"></td><td><input class="rn" placeholder="Nome do retiro" value="'+esc(r.nome)+'"></td><td style="width:44px"><button type="button" class="btn sm perigo" data-rm aria-label="Excluir retiro">✕</button></td></tr>'}
 async function baixar(nome,blob){
   var dl=null;try{if(window.claude&&window.claude.use)dl=await window.claude.use('downloads')}catch(e){dl=null}
@@ -432,11 +441,22 @@ $('#cfg').addEventListener('click',async function(e){
     if(err){$('#cMsg').style.color='#b3261e';$('#cMsg').textContent=err;return}
     Ponte.salvarFazenda(nome,est,faz);recarregarModulos();topo();$('#cMsg').style.color='';$('#cMsg').textContent='Salvo. Nome da fazenda, estação e retiros atualizados em todas as partes do app.';return}
   if(t.id==='bBaixar'){var d=new Date().toISOString().slice(0,10);if(await baixar('backup-gestao-integrada-'+d+'.json',new Blob([JSON.stringify(Ponte.backup())],{type:'application/json'})))$('#bMsg').textContent='Backup gerado.';return}
+  if(t.id==='xBackup'){var d2=new Date().toISOString().slice(0,10);if(await baixar('backup-gestao-integrada-'+d2+'.json',new Blob([JSON.stringify(Ponte.backup())],{type:'application/json'}))){$('#xMsg').style.color='';$('#xMsg').textContent='Backup baixado. Guarde o arquivo antes de excluir.'}return}
+  if(t.id==='xExcluir'){
+    var xm=$('#xMsg');xm.style.color='#b3261e';
+    if($('#xConf').value.trim().toUpperCase()!=='EXCLUIR'){xm.textContent='Digite EXCLUIR para confirmar.';return}
+    var g=G(),nuvem=g&&g.S&&g.S.modo==='nuvem';
+    if(nuvem&&!navigator.onLine){xm.textContent='Sem internet. Conecte o aparelho para excluir os dados da nuvem.';return}
+    t.disabled=true;xm.style.color='';xm.textContent='Excluindo…';
+    var marca=new Date().toISOString().slice(0,19)+'Z';
+    if(nuvem){try{var r=await g.sb().rpc('gi_excluir_tudo',{p_confirma:'EXCLUIR'});if(r.error)throw r.error;marca=r.data||marca}
+      catch(x){t.disabled=false;xm.style.color='#b3261e';xm.textContent='Não foi possível excluir: '+((x&&x.message)||'erro na nuvem')+'. Nada foi apagado.';return}}
+    zerarEReiniciar(marca,'Todos os dados foram excluídos. Recarregando…');return}
   if(t.id==='bRest'){$('#bArq').click();return}
   if(t.id==='bZerar'){if(!t.dataset.conf){t.dataset.conf='1';t.textContent='Confirmar: apagar o que foi lançado e voltar aos dados de 19/11/2026';$('#bMsg').textContent='Toque de novo para confirmar.';return}
     recarregarModulos();Ponte.apagarTudo();['giatf.ui.v1','gav-view','gav-last-backup'].forEach(function(k){try{localStorage.removeItem(k)}catch(x){}});await Ponte.iniciar();topo();desenharCfg();$('#bMsg').textContent='Dados originais restaurados.';return}
 });
-$('#cfg').addEventListener('input',function(e){var t=e.target;if(t.dataset.cor)mudarCor(t.dataset.cor,t.value);else if(t.dataset.hex){var v=t.value.trim();if(v[0]!=='#')v='#'+v;if(hexOk(v))mudarCor(t.dataset.hex,v)}});
+$('#cfg').addEventListener('input',function(e){var t=e.target;if(t.id==='xConf'){$('#xExcluir').disabled=t.value.trim().toUpperCase()!=='EXCLUIR';return}if(t.dataset.cor)mudarCor(t.dataset.cor,t.value);else if(t.dataset.hex){var v=t.value.trim();if(v[0]!=='#')v='#'+v;if(hexOk(v))mudarCor(t.dataset.hex,v)}});
 $('#cfg').addEventListener('change',async function(e){
   if(e.target.id!=='bArq'||!e.target.files[0])return;
   try{var o=JSON.parse(await e.target.files[0].text());recarregarModulos();Ponte.restaurar(o);aplicarTemaShell(lerTema());topo();desenharCfg();$('#bMsg').textContent='Backup restaurado.'}
@@ -451,7 +471,7 @@ async function sincronizar(){
   var g=G();if(!navigator.onLine){estadoSync('Sem internet · dados salvos no aparelho');return}
   if(!g||g.S.modo!=='nuvem'){estadoSync('Modo local');return}
   var r=await Ponte.sincronizar({pular:modAtual});
-  if(r&&r.reset){Ponte.zerarAparelho(r.reset);aviso('Os dados do app foram zerados pelo administrador. Recarregando…');setTimeout(function(){location.reload()},1200);return}
+  if(r&&r.reset){zerarEReiniciar(r.reset,'Os dados do app foram excluídos pelo administrador. Recarregando…');return}
   if(r&&r.ok){var h=new Date();estadoSync('Online · sincronizado às '+String(h.getHours()).padStart(2,'0')+':'+String(h.getMinutes()).padStart(2,'0'));
     Object.keys(r.mudou||{}).forEach(function(m){if(FR[m]&&m!==modAtual){FR[m].remove();delete FR[m]}});
     aplicarTemaShell(lerTema());
