@@ -1,5 +1,5 @@
 /* Gestão Reprodutiva IATF — funciona sem internet e avisa quando há versão nova */
-const VERSAO = 'gi-v1.0.0';
+const VERSAO = 'gi-v1.0.1';
 const ARQUIVOS = [
  "./",
  "bridge.js",
@@ -38,6 +38,7 @@ const ARQUIVOS = [
  "vendor/jspdf.umd.min.js",
  "vendor/pdf.min.js",
  "vendor/pdf.worker.min.js",
+ "vendor/qrcode.js",
  "vendor/supabase.js",
  "vendor/xlsx.core.min.js",
  "versao.txt"

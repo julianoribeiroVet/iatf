@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gestão Reprodutiva IATF</title>
 <link rel="manifest" href="manifest.webmanifest">
+<script src="vendor/qrcode.js"></script>
 <link rel="icon" href="icons/favicon-64.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -95,6 +96,18 @@ table.ret input{width:100%;font:inherit;font-size:14px;padding:7px 9px;border:1p
 body.entrar nav.lado{display:none}
 #atual{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:25;display:none;align-items:center;gap:12px;background:#fff;color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:12px;padding:10px 14px;box-shadow:0 8px 26px rgba(0,0,40,.18);font-size:14px;max-width:94vw}
 #atual .btn{white-space:nowrap}
+.top .btq{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:600}
+.top .btq svg{width:16px;height:16px}
+#qrModal{position:fixed;inset:0;z-index:31;background:rgba(10,12,30,.55);display:none;align-items:center;justify-content:center;padding:14px}
+#qrModal.on{display:flex}
+#qrModal .cx{background:#fff;border-radius:16px;max-width:430px;width:100%;padding:20px;text-align:center;box-shadow:0 12px 40px rgba(0,0,40,.3);max-height:96vh;overflow:auto}
+.qrBox{display:inline-block;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fff;margin:8px 0 6px}
+.qrBox svg,.qrBox img{display:block;width:230px;height:230px}
+.qrUrl{font-size:12.5px;color:var(--ink2);word-break:break-all;margin-bottom:10px}
+.qrPassos{text-align:left;font-size:13px;color:var(--ink);background:#f6f7fb;border-radius:10px;padding:10px 12px;margin:10px 0 4px}
+.qrPassos b{display:block;margin-top:4px}
+.qrPassos ol{margin:4px 0 0;padding-left:18px}
+@media (max-width:820px){.top .btq span{display:none}}
 </style>
 </head>
 <body>
@@ -102,6 +115,7 @@ body.entrar nav.lado{display:none}
   <div class="marca">JS</div>
   <div><h1 id="tFaz">Campo Alegre</h1><small id="tSub">Gestão Reprodutiva IATF · EM 26/27</small></div>
   <div class="esp"></div>
+  <button type="button" class="btq" id="btQr" title="Instalar no celular (QR code)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v1M14 20h1M18 18h3v3"/></svg><span>Instalar no celular</span></button>
   <span class="pill" id="pSync">Conectando…</span>
 </header>
 <div class="corpo">
@@ -118,6 +132,7 @@ body.entrar nav.lado{display:none}
     <button type="button" class="btn" id="pvFechar">Fechar</button><button type="button" class="btn pri" id="pvBaixar">Baixar PDF</button></div>
   <div class="pags" id="pvPags"></div>
 </div>
+<div id="qrModal" role="dialog" aria-modal="true" aria-label="Instalar no celular"><div class="cx"><h2 style="margin:0 0 2px;font-size:18px">Instalar no celular</h2><p class="sub" style="margin:0;color:var(--ink2);font-size:13px">Aponte a câmera do celular para o código</p><div id="qrArea"></div><div class="acts" style="justify-content:center"><button type="button" class="btn" data-qr="copiar">Copiar link</button><button type="button" class="btn" data-qr="whats">Enviar no WhatsApp</button><button type="button" class="btn" data-qr="baixar">Baixar imagem</button><button type="button" class="btn pri" data-qr="fechar">Fechar</button></div><div class="msg" id="qrMsg"></div></div></div>
 <div id="atual" role="status"><span><b>Nova versão do app disponível.</b> Toque para atualizar.</span><button type="button" class="btn pri" id="btAtual">Atualizar agora</button></div>
 <div id="aviso" role="status"></div>
 <script src="bridge.js"></script>
@@ -274,6 +289,29 @@ $('#pvMais').addEventListener('click',function(){PV.esc=Math.min(2.5,PV.esc*1.25
 $('#pvMenos').addEventListener('click',function(){PV.esc=Math.max(.4,PV.esc/1.25);desenharPaginas()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('#previa').classList.contains('on'))fecharPrevia(false)});
 
+/* ---------- QR code para instalar no celular ---------- */
+function urlApp(){var u=location.href.split('#')[0].split('?')[0];return u.replace(/index\.html$/,'')}
+function qrSvg(txt){var q=qrcode(0,'M');q.addData(txt);q.make();return q.createSvgTag({cellSize:6,margin:2,scalable:true})}
+function blocoQr(){var u=urlApp();return '<div class="qrBox">'+qrSvg(u)+'</div><div class="qrUrl">'+esc(u)+'</div>'+
+  '<div class="qrPassos"><b>Android (Chrome)</b><ol><li>Leia o código com a câmera e abra o link.</li><li>Toque nos três pontinhos ⋮ e em <b style="display:inline">Instalar app</b> (ou "Adicionar à tela inicial").</li></ol>'+
+  '<b>iPhone (Safari)</b><ol><li>Leia o código com a câmera e abra no Safari.</li><li>Toque em Compartilhar e em <b style="display:inline">Adicionar à Tela de Início</b>.</li></ol>'+
+  '<b>Primeiro acesso</b><ol><li>Entre com o usuário e a senha que o administrador cadastrou.</li><li>Depois do primeiro login, o app funciona sem sinal.</li></ol></div>'}
+function abrirQr(){$('#qrArea').innerHTML=blocoQr();$('#qrMsg').textContent='';$('#qrModal').classList.add('on')}
+async function acaoQr(a,msg){var u=urlApp();
+  if(a==='fechar'){$('#qrModal').classList.remove('on');return}
+  if(a==='copiar'){try{await navigator.clipboard.writeText(u);msg.textContent='Link copiado.'}catch(e){msg.textContent=u}return}
+  if(a==='whats'){var t='Instale o app Gestão Reprodutiva IATF: abra este link no celular e toque em "Instalar app" (ou "Adicionar à tela inicial"): '+u;window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');return}
+  if(a==='baixar'){var q=qrcode(0,'M');q.addData(u);q.make();var n=q.getModuleCount(),cel=14,m=4,lado=(n+m*2)*cel,W=lado+120,H=lado+230,c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,W,H);var cor=getComputedStyle(document.documentElement).getPropertyValue('--navy').trim()||'#00003C';
+    g.fillStyle=cor;g.fillRect(0,0,W,90);g.fillStyle='#fff';g.font='bold 30px Segoe UI, Arial';g.textAlign='center';g.fillText('Gestão Reprodutiva IATF',W/2,55);
+    g.fillStyle='#000';for(var r=0;r<n;r++)for(var k=0;k<n;k++)if(q.isDark(r,k))g.fillRect(60+(k+m)*cel,110+(r+m)*cel,cel,cel);
+    g.fillStyle='#14163a';g.font='22px Segoe UI, Arial';g.fillText('Aponte a câmera e toque em "Instalar app"',W/2,lado+160);g.fillStyle='#4a5070';g.font='18px Segoe UI, Arial';g.fillText(u,W/2,lado+196);
+    var bl=await new Promise(function(ok){c.toBlob(ok,'image/png')});if(await baixar('qr-code-gestao-iatf.png',bl))msg.textContent='Imagem salva. Imprima e deixe no escritório ou no curral.';return}
+}
+$('#btQr').addEventListener('click',abrirQr);
+$('#qrModal').addEventListener('click',function(e){if(e.target.id==='qrModal'){$('#qrModal').classList.remove('on');return}var b=e.target.closest('[data-qr]');if(b)acaoQr(b.dataset.qr,$('#qrMsg'))});
+$('#cfg').addEventListener('click',function(e){var b=e.target.closest('[data-qrc]');if(b)acaoQr(b.dataset.qrc,$('#qrcMsg'))});
+
 /* ---------- Cores do layout ---------- */
 var KT='integrado.tema.v1', TEMA_PAD={pri:'#00003C',dest:'#5b7a1e',fundo:'#ffffff',menu:'#ffffff'};
 var PRONTOS=[['Azul-marinho JS Rural','#00003C','#5b7a1e'],['Verde campo','#1f4d2b','#b07a12'],['Azul royal','#123c8c','#e08a00'],['Grafite','#2b2f36','#2f7f9e'],['Vinho','#5a1626','#5b7a1e'],['Terra','#6b3a1f','#2f6b3a']];
@@ -303,6 +341,7 @@ function desenharCfg(){
   var f=Ponte.dadosFazenda();
   var faz=(f.fazendas&&f.fazendas.length?f.fazendas:[{sigla:'AF',nome:'Água Funda'},{sigla:'PO',nome:'Pontal'},{sigla:'SE',nome:'Seringa'},{sigla:'PL',nome:'Placa'}]);
   var at=function(id,t,s){return '<button type="button" class="atalho" data-sub="'+id+'"><b>'+esc(t)+'</b><span>'+esc(s)+'</span></button>'};
+  var cardQr='<div class="card"><h2>Instalar no celular</h2><p class="sub">Mostre este código para a equipe ler com a câmera do celular.</p><div style="text-align:center">'+blocoQr()+'<div class="acts" style="justify-content:center"><button type="button" class="btn" data-qrc="copiar">Copiar link</button><button type="button" class="btn" data-qrc="whats">Enviar no WhatsApp</button><button type="button" class="btn pri" data-qrc="baixar">Baixar imagem para imprimir</button></div><div class="msg" id="qrcMsg"></div></div></div>';
   $('#cfg').innerHTML =
    '<div class="card"><h2>Fazenda e estação de monta</h2><p class="sub">Vale para todas as partes do app: lotes, diagnósticos, calendário, Gestão à Vista e estoque.</p>'+
    '<div class="linha"><label class="c">Nome da fazenda<input id="cNome" value="'+esc(f.nome)+'"></label><label class="c">Estação de monta<input id="cEst" value="'+esc(f.estacao)+'"></label></div>'+
@@ -321,6 +360,7 @@ function desenharCfg(){
    '<div class="card"><h2>Backup de tudo</h2><p class="sub">Um arquivo só com lotes, diagnósticos, calendário, Gestão à Vista, estoque de sêmen e hormônios.</p>'+
    '<div class="acts"><button type="button" class="btn pri" id="bBaixar">Baixar backup (.json)</button></div><div class="msg" id="bMsg"></div><p class="sub" style="margin-top:10px">Os dados ficam na nuvem e em cada aparelho. Sem sinal, o app continua funcionando e envia tudo quando a internet voltar.</p></div>';
   if(!pode('cfg')){[].forEach.call($('#cfg').querySelectorAll('#cardCores, .card:first-child'),function(c){c.remove()})}
+  $('#cfg').insertAdjacentHTML('afterbegin',cardQr);
   if(!pode('usu')){var u=$('#cfg [data-sub="cfg-usuarios"]');if(u)u.remove()}
   if(!pode('cfg')){var gv=$('#cfg [data-sub="cfg-gav"]');if(gv)gv.remove()}
 }
