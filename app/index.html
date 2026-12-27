@@ -188,7 +188,7 @@ var FR = {}, atual = null, modAtual = null;
 
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function aviso(t){var a=$('#aviso');a.textContent=t;a.style.display='block';clearTimeout(aviso.t);aviso.t=setTimeout(function(){a.style.display='none'},3500)}
+function aviso(t){var a=$('#aviso');a.textContent=t;a.style.display='block';clearTimeout(aviso.t);aviso.t=setTimeout(function(){a.style.display='none'},Math.max(3500,t.length*70))}
 window.__aviso = aviso;
 function assinatura(mod){return CHAVES[mod].map(function(k){return Ponte.ls.raw(k)||''}).join('\u0001')}
 
@@ -293,6 +293,16 @@ $('#pvBaixar').addEventListener('click',async function(){var b=PV.blob,n=PV.nome
 $('#pvMais').addEventListener('click',function(){PV.esc=Math.min(2.5,PV.esc*1.25);desenharPaginas()});
 $('#pvMenos').addEventListener('click',function(){PV.esc=Math.max(.4,PV.esc/1.25);desenharPaginas()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('#previa').classList.contains('on'))fecharPrevia(false)});
+
+/* ---------- Importar backup do Estação de Monta (calendário) ---------- */
+window.__importarEm=function(d){
+  try{var r=Ponte.importarEm(d);
+    if(FR.estacao){FR.estacao.remove();delete FR.estacao}modAtual=null;
+    setTimeout(sincronizar,300);
+    aviso('Calendário importado: '+r.casados+' lotes ligados aos lotes do app'+(r.novos.length?', '+r.novos.length+' lote(s) novo(s) ('+r.novos.join(', ')+')':'')+'.');
+    abrir(atual||'calendario');
+  }catch(e){console.error(e);aviso('Não consegui importar este backup: '+(e.message||e))}
+};
 
 /* ---------- QR code para instalar no celular ---------- */
 function urlApp(){var u=location.href.split('#')[0].split('?')[0];return u.replace(/index\.html$/,'')}

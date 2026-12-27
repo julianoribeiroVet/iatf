@@ -100,6 +100,7 @@ var Ponte = (function () {
   }
   /* ---------- Gestão à Vista → Calendário (Estação de Monta) ---------- */
   // Datas reais (D0, IATF, DG/D0 da ressinc.) viram ajustes de data no calendário; o que já foi feito vira manejo confirmado
+  function estacaoPadrao() { var o = ls.get(K.em, null) || {}; return (o.config && o.config.estacaoAtiva) || ((o.estacoes || [])[0] || {}).id || ESTACAO_EM; }
   function emCfg() { var o = ls.get(K.em, {}) || {}; return o.config || {}; }
   function cronoReal(c, e) {
     var dg = n(emCfg().dgDias) || 30, nov = e.protR1 === 'pt-novilha', off1 = nov ? 9 : 10, rt1 = nov ? 7 : 8, R = Math.max(1, Math.min(3, +e.rodadas || 1));
@@ -120,7 +121,7 @@ var Ponte = (function () {
       var nov = /novilh/i.test(c.categoria || ''), per = PER[c.retiro] || ['Manhã', ''];
       var e = Object.assign({ protR1: nov ? 'pt-novilha' : 'pt-vaca', rodadas: 3, ressinc: 'convencional', protRess: 'pt-ress', periodo: per[0], hora: per[1], repasse: true, touros: '', obs: '' },
         clone(c._em) || {}, {
-          id: c.id, estacaoId: (c._em && c._em.estacaoId) || ESTACAO_EM, numero: numeroDe(c.lote) || String(c.n || ''), retiro: c.retiro || '',
+          id: c.id, estacaoId: (c._em && c._em.estacaoId) || estacaoPadrao(), numero: numeroDe(c.lote) || (c._em && c._em.numeroEm) || String(c.n || ''), retiro: c.retiro || '',
           categoria: CAT_EM[c.categoria] || c.categoria || '', qtd: n(vazio(c.implant) ? c.vacas : c.implant), carimbo: c.carimbo || '', ecc: c.ecc1 || '', d0: c.d0_1 || ''
         });
       if (n(c.ressinc1) === 0 && !vazio(c.ressinc1)) e.rodadas = 1; else if (n(c.ressinc2) === 0 && !vazio(c.ressinc2)) e.rodadas = Math.min(e.rodadas, 2);
@@ -166,7 +167,7 @@ var Ponte = (function () {
         }
         if (f.DGF) { c.dataDG = f.DGF.data; c.totalDG = n(f.DGF.n); c.prenDG = n(f.DGF.prenhes); }
       }
-      c._em = extras(e, EM_MAP); c._em.estacaoId = e.estacaoId;
+      c._em = extras(e, EM_MAP); c._em.estacaoId = e.estacaoId; if (e.numero) c._em.numeroEm = e.numero;
       return c;
     });
   }
@@ -213,9 +214,12 @@ var Ponte = (function () {
   function gav() { return ls.get(K.gav, { cfg: {}, lotes: [] }); }
   function cfgEm(o) {
     var g = gdl(), c = (g && g.S.cfg) || {}, faz = c.fazendas || [];
-    o.config = Object.assign(o.config || {}, { fazenda: c.nomeFazenda || (o.config || {}).fazenda || '', estacaoAtiva: (o.config && o.config.estacaoAtiva) || ESTACAO_EM });
-    if (faz.length) o.config.retiros = faz.map(function (f) { return f.nome; }); if (c.diasDG) o.config.dgDias = c.diasDG;
-    if (!(o.estacoes || []).some(function (e) { return e.id === ESTACAO_EM; })) (o.estacoes = o.estacoes || []).push({ id: ESTACAO_EM, nome: c.estacao || '26/27', inicio: '2026-10-05', fim: '2027-02-28', meta: 80 });
+    o.config = o.config || {};
+    if (!o.config.fazenda) o.config.fazenda = c.nomeFazenda || '';
+    if (faz.length && !(o.config.retiros || []).length) o.config.retiros = faz.map(function (f) { return f.nome; });
+    if (o.config.dgDias == null && c.diasDG) o.config.dgDias = c.diasDG;
+    if (!(o.estacoes || []).length) o.estacoes = [{ id: ESTACAO_EM, nome: c.estacao || '26/27', inicio: '2026-10-05', fim: '2027-02-28', meta: 80 }];
+    if (!o.config.estacaoAtiva || !o.estacoes.some(function (e) { return e.id === o.config.estacaoAtiva; })) o.config.estacaoAtiva = o.estacoes[0].id;
     return o;
   }
   function recolher(mod) {
@@ -254,8 +258,7 @@ var Ponte = (function () {
   async function iniciar(janelaLotes) {
     fonte = janelaLotes;
     if (!ls.raw(K.gav)) { try { var seed = await fetch('m/seed.json').then(function (r) { return r.json(); }); ls.set(K.gav, { cfg: seed.cfg, lotes: [] }); } catch (e) { ls.set(K.gav, { cfg: {}, lotes: [] }); } }
-    var em = cfgEm(ls.get(K.em, null) || { config: { dgDias: 32 }, estacoes: [], lotes: [], produtos: [], semen: [], botijoes: [], movs: [] });
-    if (em.config.dgDias == null) em.config.dgDias = 32;
+    var em = cfgEm(ls.get(K.em, null) || { config: {}, estacoes: [], lotes: [], produtos: [], semen: [], botijoes: [], movs: [] });
     ls.set(K.em, em);
   }
   function dadosFazenda() {
@@ -270,6 +273,25 @@ var Ponte = (function () {
     (em.estacoes || []).forEach(function (e) { if (e.id === ESTACAO_EM) e.nome = est; }); ls.set(K.em, em);
     var s = ls.get(K.est, null); if (s && s.cfg) { s.cfg.nome = nome; ls.set(K.est, s); }
   }
+  // Importa o backup do app Estação de Monta: configuração, protocolos, hormônios e o calendário de cada lote
+  function importarEm(d) {
+    var nn = function (x) { x = String(x || '').trim().toUpperCase(); return x.replace(/^0+(?=.)/, ''); };
+    var C = canon(), porChave = {};
+    C.forEach(function (c) { var k = nn(numeroDe(c.lote)) + '|' + c.retiro; if (!porChave[k]) porChave[k] = c; });
+    var casados = 0, novos = [], usados = {};
+    (d.lotes || []).forEach(function (e) {
+      var c = porChave[nn(e.numero) + '|' + e.retiro];
+      if (c && !usados[c.id]) { usados[c.id] = true; casados++; c._em = extras(e, EM_MAP); c._em.estacaoId = e.estacaoId; if (e.numero) c._em.numeroEm = e.numero; }
+      else novos.push(e);
+    });
+    var L = C.concat(deEm(novos, C));
+    var o = { config: d.config || {}, estacoes: d.estacoes || [], produtos: d.produtos || [], semen: d.semen || [], botijoes: d.botijoes || [], movs: d.movs || [], lotes: [] };
+    ls.set(K.em, cfgEm(o));
+    var n = aplicar(L);
+    entregar('estacao');
+    return { casados: casados, novos: novos.map(function (e) { return 'Lote ' + e.numero + ' · ' + e.retiro; }), gravados: n };
+  }
+
   function backup() {
     var o = { app: 'Gestão Reprodutiva IATF (integrado)', versao: 1, gerado: new Date().toISOString(), lotes: lotesG(), dados: {} };
     [K.gav, K.em, K.est, 'integrado.tema.v1'].forEach(function (k) { var v = ls.raw(k); if (v != null) o.dados[k] = v; });
@@ -349,5 +371,5 @@ var Ponte = (function () {
   }
 
   return { K: K, iniciar: iniciar, recolher: recolher, entregar: entregar, canon: canon, aplicar: aplicar, paraGdl: paraGdl, deGdl: deGdl, paraEm: paraEm, deEm: deEm, mesclar: mesclar,
-    dadosFazenda: dadosFazenda, salvarFazenda: salvarFazenda, backup: backup, sincronizar: sincronizar, gav: gav, ls: ls, gdl: gdl, ultimaSinc: function () { return ultimaSinc; } };
+    dadosFazenda: dadosFazenda, importarEm: importarEm, salvarFazenda: salvarFazenda, backup: backup, sincronizar: sincronizar, gav: gav, ls: ls, gdl: gdl, ultimaSinc: function () { return ultimaSinc; } };
 })();
