@@ -343,20 +343,46 @@ var Ponte = (function () {
   }
 
   function backup() {
-    var o = { app: 'Gestão Reprodutiva IATF (integrado)', versao: 1, gerado: new Date().toISOString(), lotes: lotesG(), dados: {} };
+    var g = gdl(), o = { app: 'Gestão Reprodutiva IATF (integrado)', versao: 2, gerado: new Date().toISOString(), lotes: lotesG(), cfg: (g && g.S.cfg) || null, recusados: ls.get('giatf.nuvem.recusados.v1', []), dados: {} };
     [K.gav, K.em, K.est, 'integrado.tema.v1'].forEach(function (k) { var v = ls.raw(k); if (v != null) o.dados[k] = v; });
     return o;
+  }
+  // Confere um arquivo de backup e diz o que há nele (nada é gravado aqui)
+  function lerBackup(o) {
+    if (!o || !/integrado/.test(o.app || '') || !Array.isArray(o.lotes) || !o.dados || typeof o.dados !== 'object') throw new Error('Este arquivo não é um backup do app integrado.');
+    if (!o.lotes.every(function (l) { return l && l.id && l.nome; })) throw new Error('O backup tem lotes com problema e não foi restaurado.');
+    var d = {}; Object.keys(o.dados).forEach(function (k) { try { d[k] = typeof o.dados[k] === 'string' ? JSON.parse(o.dados[k]) : o.dados[k]; } catch (e) { throw new Error('O backup está danificado e não foi restaurado.'); } });
+    var est = d[K.est], em = d[K.em];
+    if (est && !(est.v === 2 && Array.isArray(est.movs) && Array.isArray(est.touros))) throw new Error('O estoque de sêmen deste backup está com problema.');
+    return { gerado: o.gerado || '', lotes: o.lotes, cfg: o.cfg || null, est: est || null, em: em || null, gavcfg: (d[K.gav] && d[K.gav].cfg) || null, tema: d['integrado.tema.v1'] || null };
+  }
+  // Volta calendário, hormônios, estoque, metas e cores ao que está no backup e regrava os lotes dele. Lotes criados depois não são apagados.
+  async function restaurar(o) {
+    var b = lerBackup(o), g = gdl(), r = null;
+    if (!g || g.S.modo !== 'nuvem' || !g.S.user || g.S.user.perfil !== 'Administrador') throw new Error('Só o Administrador pode restaurar um backup.');
+    if (!navigator.onLine) throw new Error('Sem internet. Conecte o aparelho para restaurar o backup.');
+    for (var i = 0; i < 20 && !(r && r.ok); i++) { if (i) await new Promise(function (ok) { setTimeout(ok, 500); }); r = await sincronizar(); if (r.erro) break; }
+    if (!r || !r.ok || r.reset) throw new Error('Não consegui falar com a nuvem. Nada foi restaurado; tente de novo.');
+    if (b.em) DOCS.em.gravar(b.em);
+    if (b.est) DOCS.est.gravar(b.est);
+    if (b.gavcfg) DOCS.gavcfg.gravar(b.gavcfg);
+    if (b.tema) DOCS.tema.gravar(b.tema);
+    if (b.cfg) g.Dados.salvarCfg(Object.assign({}, g.S.cfg, clone(b.cfg), { perfis: g.S.cfg.perfis })); // as permissões atuais ficam
+    if (b.lotes.length) g.Dados.salvar(clone(b.lotes));
+    var f = await sincronizar();
+    return { lotes: b.lotes.length, enviado: !!(f && f.ok) };
   }
 
   /* ---------- nuvem: documentos compartilhados (calendário, hormônios, estoque, metas, cores) ---------- */
   var DOCS = {
     em: { ler: function () { var o = ls.get(K.em, null); if (!o) return null; o = clone(o); delete o.lotes; return o; },
-          gravar: function (v) { var o = ls.get(K.em, {}) || {}; var l = o.lotes; o = clone(v); o.lotes = l || []; ls.set(K.em, o); }, mod: 'estacao' },
-    est: { ler: function () { return ls.get(K.est, null); }, gravar: function (v) { ls.set(K.est, v); }, mod: 'estoque' },
+          gravar: function (v) { var o = ls.get(K.em, {}) || {}; var l = o.lotes; o = clone(v); o.lotes = l || []; ls.set(K.em, o); }, mod: 'estacao', mesclar: function (b, l, r) { return mesclarEm(b, l, r); }, perm: ['estoque', 'cfg'] },
+    est: { ler: function () { return ls.get(K.est, null); }, gravar: function (v) { ls.set(K.est, v); }, mod: 'estoque', mesclar: function (b, l, r) { return mesclarEst(b, l, r); }, perm: ['estoque'] },
     gavcfg: { ler: function () { return (gav().cfg) || null; }, gravar: function (v) { var d = gav(); d.cfg = v; ls.set(K.gav, d); }, mod: 'gav', cfg: true },
     tema: { ler: function () { return ls.get('integrado.tema.v1', null); }, gravar: function (v) { ls.set('integrado.tema.v1', v); }, mod: null, cfg: true }
   };
-  function iguais(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  // A nuvem devolve os campos em outra ordem: compara o conteúdo, não a ordem
+  function iguais(a, b) { if (a === undefined || b === undefined) return a === b; return estavel(a) === estavel(b); }
   function temIds(a) { return Array.isArray(a) && a.length > 0 && a.every(function (x) { return x && typeof x === 'object' && x.id != null; }); }
   // Mescla em 3 vias: o que mudou só aqui vale; o que mudou só na nuvem vale; listas com id se mesclam item a item
   function mesclar(b, l, r) {
@@ -389,6 +415,41 @@ var Ponte = (function () {
     }
     return clone(l);
   }
+  function idx(a) { var o = {}; (a || []).forEach(function (x) { o[x.id] = x; }); return o; }
+  // Hormônios e produtos: o saldo é refeito pelos lançamentos dos dois aparelhos (e pelos acertos feitos direto no cadastro)
+  function efeito(doc, alvoSemen, id) {
+    return ((doc && doc.movs) || []).reduce(function (s, m) { return (m.estornado || m.itemId !== id || (m.alvo === 'semen') !== alvoSemen) ? s : s + n(m.qtd); }, 0);
+  }
+  function mesclarEm(b, l, r) {
+    var m = mesclar(b, l, r); if (iguais(l, b) || iguais(r, b)) return m;
+    [['produtos', 'estoque', false], ['semen', 'doses', true]].forEach(function (t) {
+      var B = idx(b[t[0]]), L = idx(l[t[0]]), R = idx(r[t[0]]), c = t[1];
+      (m[t[0]] || []).forEach(function (x) {
+        var bi = B[x.id], li = L[x.id], ri = R[x.id]; if (!bi || !li || !ri) return;
+        var acerto = (n(li[c]) - n(bi[c])) - (efeito(l, t[2], x.id) - efeito(b, t[2], x.id));
+        var v = Math.round((n(ri[c]) + efeito(m, t[2], x.id) - efeito(r, t[2], x.id) + acerto) * 10) / 10;
+        if (v !== n(x[c])) x[c] = v;
+      });
+    });
+    return m;
+  }
+  // Estoque de sêmen: junta os lançamentos; se os dois aparelhos usaram o mesmo número de documento, o deste aparelho recebe o próximo
+  function mesclarEst(b, l, r) {
+    var m = mesclar(b, l, r); if (iguais(l, b) || iguais(r, b)) return m;
+    var B = idx(b.movs), R = idx(r.movs), docs = {}, ns = {}, maxN = 0, prox = (m.cfg && m.cfg.prox) || {};
+    m.seq = Math.max(n(l.seq), n(r.seq));
+    Object.keys(prox).forEach(function (k) { prox[k] = Math.max(n(l.cfg.prox[k]), n(r.cfg.prox[k])); });
+    (r.movs || []).forEach(function (x) { if (!B[x.id]) docs[x.doc] = 1; ns[x.n] = 1; });
+    (m.movs || []).forEach(function (x) { maxN = Math.max(maxN, n(x.n)); });
+    (m.movs || []).forEach(function (x) {
+      if (B[x.id] || R[x.id]) return; // só os lançados neste aparelho
+      if (ns[x.n]) x.n = ++maxN; ns[x.n] = 1;
+      var d = String(x.doc || '').match(/^\d{5}([ESTA])$/);
+      if (d && docs[x.doc]) { x.doc = String(prox[d[1]]++).padStart(5, '0') + d[1]; }
+      docs[x.doc] = 1;
+    });
+    return m;
+  }
   var sincronizando = false, ultimaSinc = null;
   async function sincronizar(opc) {
     var g = gdl(); if (!g || sincronizando || !navigator.onLine) return { ok: false };
@@ -403,19 +464,24 @@ var Ponte = (function () {
       for (var chave in DOCS) {
         if (opc && opc.pular && DOCS[chave].mod === opc.pular) continue; // a tela aberta sincroniza ao sair dela
         var D = DOCS[chave], local = D.ler(), baseRaw = ls.raw('gi.base.' + chave), base = baseRaw ? JSON.parse(baseRaw) : undefined, rr = rem[chave];
-        var podeGravar = !D.cfg || g.pode('cfg');
+        var podeGravar = D.cfg ? g.pode('cfg') : !D.perm || D.perm.some(function (p) { return g.pode(p); });
+        // resposta perdida na rodada anterior: se a nuvem já tem o que este aparelho enviou, ele vira a base
+        var env = ls.get('gi.base.envio.' + chave, null);
+        if (env && rr && rr.versao === env.v && iguais(rr.valor, env.m)) base = env.m;
         if (!rr) {
           if (local != null && podeGravar) { var ins = await sb.from('gi_docs').insert({ chave: chave, valor: local, versao: 1, atualizado_por: g.S.user.nome }); if (!ins.error) ls.set('gi.base.' + chave, JSON.stringify(local)); }
           continue;
         }
         // primeira vez neste aparelho: vale o que está na nuvem
-        var m = (local == null || base === undefined) ? clone(rr.valor) : mesclar(base, local, rr.valor);
+        var m = (local == null || base === undefined || (D.perm && !podeGravar)) ? clone(rr.valor) : (D.mesclar || mesclar)(base, local, rr.valor);
         if (!iguais(m, local)) { D.gravar(m); if (D.mod) mudou[D.mod] = true; }
+        ls.set('gi.base.' + chave, JSON.stringify(rr.valor)); // o que já veio da nuvem não conta de novo se o envio falhar
         if (!iguais(m, rr.valor) && podeGravar) {
+          ls.set('gi.base.envio.' + chave, { v: rr.versao + 1, m: m });
           var up = await sb.from('gi_docs').update({ valor: m, versao: rr.versao + 1, atualizado_em: new Date().toISOString(), atualizado_por: g.S.user.nome }).eq('chave', chave).eq('versao', rr.versao).select('versao');
-          if (up.error || !up.data || !up.data.length) { continue; } // outro aparelho gravou antes: tenta de novo na próxima rodada
+          if (up.error || !up.data || !up.data.length) { if (up.error) console.warn('envio ' + chave, up.error); continue; } // outro aparelho gravou antes: tenta de novo na próxima rodada
         }
-        ls.set('gi.base.' + chave, JSON.stringify(podeGravar ? m : rr.valor));
+        ls.set('gi.base.' + chave, JSON.stringify(podeGravar ? m : rr.valor)); localStorage.removeItem('gi.base.envio.' + chave);
       }
       ultimaSinc = new Date();
       return { ok: true, mudou: mudou };
@@ -428,6 +494,6 @@ var Ponte = (function () {
     try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('gi.base.') === 0 || fixos.indexOf(k) >= 0) localStorage.removeItem(k); }); } catch (e) {}
     ls.set('gi.reset', marca);
   }
-  return { K: K, iniciar: iniciar, recolher: recolher, entregar: entregar, canon: canon, aplicar: aplicar, paraGdl: paraGdl, deGdl: deGdl, paraEm: paraEm, deEm: deEm, mesclar: mesclar,
+  return { K: K, iniciar: iniciar, recolher: recolher, entregar: entregar, canon: canon, aplicar: aplicar, paraGdl: paraGdl, deGdl: deGdl, paraEm: paraEm, deEm: deEm, mesclar: mesclar, mesclarEm: mesclarEm, mesclarEst: mesclarEst, lerBackup: lerBackup, restaurar: restaurar,
     dadosFazenda: dadosFazenda, importarEm: importarEm, aviso: function () { var a = avisoPonte; avisoPonte = null; return a; }, salvarFazenda: salvarFazenda, backup: backup, sincronizar: sincronizar, zerarAparelho: zerarAparelho, gav: gav, ls: ls, gdl: gdl, ultimaSinc: function () { return ultimaSinc; } };
 })();

@@ -254,11 +254,12 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() 
   let r = {}, ms = '';
   try { r = pc ? await pc.carregar() : { dados: localStorage.getItem(KEY) }; info = pc ? await pc.info() : {}; } catch (e) { ms = 'Não consegui ler os dados gravados. ' + e.message; }
   let d = null; try { d = r.dados && JSON.parse(r.dados); } catch {}
-  if (r.dados && !Core.valido(d)) pc?.separar();
+  if (r.dados && !Core.valido(d)) pc?.separar?.();
   if (r.dados && !Core.valido(d)) ms = 'O arquivo de dados está com problema e não foi aberto. Restaure um backup em Configurações.';
   S = Core.valido(d) ? d : r.perdido || ms ? Core.vazio() : Core.inicial();
   if (r.recuperado) ms = `O arquivo de dados estava com problema. Abri a cópia automática de ${dBR(r.recuperado)}: confira os últimos lançamentos.`;
   if (r.perdido) ms = 'O arquivo de dados estava com problema e não havia cópia automática. Restaure um backup em Configurações.';
+  const neg = Core.negativos(S); if (!ms && neg.length) ms = 'Saldo negativo, confira os lançamentos e faça um ajuste: ' + neg.map(x => `${N(S.touros, x.t)} (${x.q} doses em ${Core.onde(S, x)})`).join('; ') + '.';
   tela(); avisos(ms); if (!ms && !r.dados) salvar();
 })();
 }

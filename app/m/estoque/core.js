@@ -5,7 +5,9 @@ const Core = (() => {
   const TIPOS = { E: 'Entrada', S: 'Saída', A: 'Ajuste', TB: 'Transf. botijão', TC: 'Transf. caneca', X: 'Estorno' };
   const chave = i => JSON.stringify([i.t, i.p, i.b, i.c]);
   const normP = p => String(p ?? '').trim().toUpperCase();
-  const id = (S, pre) => pre + (S.seq++);
+  // Código único mesmo quando dois aparelhos lançam ao mesmo tempo (horário + sorteio + sequência). Só letras e números, como antes.
+  const id = (S, pre) => pre + Date.now() + String(Math.floor(Math.random() * 1e6)).padStart(6, '0') + (S.seq++);
+  const idFixo = (S, pre) => pre + (S.seq++); // só para as listas iniciais
   const por = (l, i) => l.find(x => x.id === i);
   const touro = (S, i) => por(S.touros, i), bot = (S, i) => por(S.botijoes, i), can = (S, i) => por(S.canecas, i);
   const nome = (l, i) => por(l, i)?.nome ?? '';
@@ -15,10 +17,10 @@ const Core = (() => {
 
   function vazio() {
     const S = { v: 2, seq: 1, cfg: { nome: 'JS | Rural', logo: 'padrao', min: 20, resp: '', dest: '', prox: { E: 1, S: 1, T: 1, A: 1 }, backup: null }, touros: [], botijoes: [], canecas: [], racas: [], destinos: [], notas: {}, movs: [] };
-    for (const n of ['Botijão 01', 'Botijão 02', 'Botijão 03']) S.botijoes.push({ id: id(S, 'b'), nome: n });
-    for (let i = 1; i <= 6; i++) S.canecas.push({ id: id(S, 'c'), nome: 'CN 0' + i });
-    for (const n of ['Nelore', 'Angus', 'Girolando']) S.racas.push({ id: id(S, 'r'), nome: n });
-    for (const n of ['Uso Fazenda', 'Estoque', 'Semex']) S.destinos.push({ id: id(S, 'd'), nome: n });
+    for (const n of ['Botijão 01', 'Botijão 02', 'Botijão 03']) S.botijoes.push({ id: idFixo(S, 'b'), nome: n });
+    for (let i = 1; i <= 6; i++) S.canecas.push({ id: idFixo(S, 'c'), nome: 'CN 0' + i });
+    for (const n of ['Nelore', 'Angus', 'Girolando']) S.racas.push({ id: idFixo(S, 'r'), nome: n });
+    for (const n of ['Uso Fazenda', 'Estoque', 'Semex']) S.destinos.push({ id: idFixo(S, 'd'), nome: n });
     S.cfg.dest = S.destinos[0].id;
     return S;
   }
@@ -28,8 +30,8 @@ const Core = (() => {
     const L = `Pro Boemio,N,1,2,1,360|Lotus,N,13,2,1,2|Deere Alô Brasil,N,11,2,1,20|Tomahawk,N,12,2,1,3|Fidalgo,G,14,2,1,20|QLT Quimico,N,2,2,2,411|Essencial,N,8,2,2,288|Pajeu,N,3,2,3,438|Abusado Tul,N,4,2,3,475|Cia La Bambonera,N,5,2,4,472|Cayman,N,6,2,4,522|Paratudo,N,7,2,5,329|Gramado,N,9,2,6,103|Odin,N,10,2,6,53|Heat,A,15,1,1,1000|Breakout,A,16,1,2,1000|Incendent,A,17,1,3,1000|Breakpoint,A,18,1,4,1000|Diesel Bons,N,19,1,5,500|Turin,N,20,1,6,500`;
     for (const l of L.split('|')) {
       const [n, r, cod, b, c, q] = l.split(','), um = b === '1';
-      const t = { id: id(S, 't'), nome: n, raca: S.racas['NAG'.indexOf(r)].id, cod, partida: '', ativo: true, min: null, obs: '' }; S.touros.push(t);
-      S.movs.push({ id: id(S, 'm'), n: S.movs.length + 1, data: um ? '2026-09-23' : '2026-07-12', tipo: 'E', doc: um ? '00002E' : '00001E', resp: 'Juliano', obs: um ? 'Compra' : 'Estoque da fazenda', destino: S.destinos[um ? 2 : 1].id, itens: [{ t: t.id, p: '', b: S.botijoes[b - 1].id, c: S.canecas[c - 1].id, d: +q }] });
+      const t = { id: idFixo(S, 't'), nome: n, raca: S.racas['NAG'.indexOf(r)].id, cod, partida: '', ativo: true, min: null, obs: '' }; S.touros.push(t);
+      S.movs.push({ id: idFixo(S, 'm'), n: S.movs.length + 1, data: um ? '2026-09-23' : '2026-07-12', tipo: 'E', doc: um ? '00002E' : '00001E', resp: 'Juliano', obs: um ? 'Compra' : 'Estoque da fazenda', destino: S.destinos[um ? 2 : 1].id, itens: [{ t: t.id, p: '', b: S.botijoes[b - 1].id, c: S.canecas[c - 1].id, d: +q }] });
     }
     S.cfg.prox.E = 3; return S;
   }
@@ -54,8 +56,9 @@ const Core = (() => {
   const alertas = S => { const m = porTouro(S); return S.touros.filter(t => t.ativo).map(t => ({ t, q: m.get(t.id) ?? 0 })).map(x => ({ ...x, sit: situacao(S, x.t, x.q) })).filter(x => x.sit !== 'OK').sort((a, b) => a.q - b.q || a.t.nome.localeCompare(b.t.nome, 'pt')); };
 
   // Confere o estado inteiro depois de qualquer mudança
-  function checar(S) {
-    for (const x of saldos(S).values()) if (x.q < 0) throw Error(`Saldo insuficiente: ${nome(S.touros, x.t)}${x.p ? ` (partida ${x.p})` : ''} ficaria com ${x.q} doses em ${onde(S, x)}.`);
+  // Com "antes", só impede o que deixa um saldo negativo ou mais negativo: um negativo vindo de outro aparelho não trava o resto
+  function checar(S, antes) {
+    for (const [k, x] of saldos(S)) if (x.q < 0 && !(antes && x.q >= (antes.get(k)?.q ?? 0))) throw Error(`Saldo insuficiente: ${nome(S.touros, x.t)}${x.p ? ` (partida ${x.p})` : ''} ficaria com ${x.q} doses em ${onde(S, x)}.`);
     return S;
   }
   function limpar(S, itens) {
@@ -72,19 +75,19 @@ const Core = (() => {
   const dataOk = d => { if (!/^\d{4}-\d\d-\d\d$/.test(d ?? '') || isNaN(Date.parse(d + 'T12:00')) || d < '1990') throw Error('Informe a data.'); };
   // Grava tudo ou nada (chame sempre sobre uma cópia do estado)
   function registrar(S, mov) {
-    dataOk(mov.data);
+    dataOk(mov.data); const antes = saldos(S);
     const itens = limpar(S, mov.itens), l = { TB: 'T', TC: 'T' }[mov.tipo] ?? mov.tipo;
     let doc = mov.doc; if (!doc) { doc = docFmt(S.cfg.prox[l], l); S.cfg.prox[l]++; }
     const m = { ...mov, itens, doc, id: id(S, 'm'), n: Math.max(0, ...S.movs.map(x => x.n)) + 1 };
-    S.movs.push(m); checar(S); return m;
+    S.movs.push(m); checar(S, antes); return m;
   }
   function editar(S, mid, campos, item) {
     const m = por(S.movs, mid); if (!m || !/^[ES]$/.test(m.tipo)) throw Error('Este lançamento não pode ser editado. Use o estorno.');
-    dataOk(campos.data); Object.assign(m, campos); m.itens = limpar(S, [item]); checar(S); return m;
+    dataOk(campos.data); const antes = saldos(S); Object.assign(m, campos); m.itens = limpar(S, [item]); checar(S, antes); return m;
   }
   function excluir(S, mid) {
     const m = por(S.movs, mid); if (!m || !/^[ES]$/.test(m.tipo)) throw Error('Ajustes e transferências são desfeitos pelo estorno.');
-    S.movs = S.movs.filter(x => x !== m); checar(S);
+    const antes = saldos(S); S.movs = S.movs.filter(x => x !== m); checar(S, antes);
   }
   const estornoDe = (S, mid) => S.movs.find(m => m.ref === mid);
   function estornar(S, mid, extra) {
@@ -145,7 +148,7 @@ const Core = (() => {
       if (S.cfg.logo && S.cfg.logo !== 'padrao' && !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(S.cfg.logo)) return false;
       if (!S.touros.every(t => por(S.racas, t.raca))) return false;
       if (!S.movs.every(m => TIPOS[m.tipo] && Number.isInteger(m.n) && /^\d{4}-\d\d-\d\d$/.test(m.data) && m.itens.length && m.itens.every(i => touro(S, i.t) && bot(S, i.b) && can(S, i.c) && Number.isSafeInteger(i.d) && typeof i.p === 'string'))) return false;
-      checar(S); return true;
+      return true; // saldo negativo não invalida os dados: aparece como aviso na tela
     } catch { return false; }
   }
 
@@ -174,7 +177,7 @@ const Core = (() => {
     return { ok, erros };
   }
   function importar(S, linhas, substituir) {
-    if (substituir) S.movs = [];
+    const antes = substituir ? null : saldos(S); if (substituir) S.movs = [];
     const acha = (l, n, pre, cria = {}) => { let x = S[l].find(y => igual(y.nome, n)); if (!x) S[l].push(x = { id: id(S, pre), nome: n.trim(), ...cria }); return x.id; };
     const grupos = new Map();
     linhas.slice().sort((a, b) => a.data.localeCompare(b.data)).forEach((l, i) => { const k = /^[ES]$/.test(l.tipo) ? i : l.tipo + l.doc + l.data; (grupos.get(k) ?? grupos.set(k, []).get(k)).push(l); });
@@ -183,8 +186,9 @@ const Core = (() => {
       S.movs.push({ id: id(S, 'm'), n: Math.max(0, ...S.movs.map(x => x.n)) + 1, data: a.data, tipo: a.tipo, doc: a.doc || '-', resp: a.resp, obs: a.obs, destino: a.dest && /^[ES]$/.test(a.tipo) ? acha('destinos', a.dest, 'd') : '', itens: limpar(S, itens) });
       const d = a.doc.match(/^(\d+)([ESTA])$/); if (d) S.cfg.prox[d[2]] = Math.max(S.cfg.prox[d[2]], +d[1] + 1);
     }
-    checar(S);
+    checar(S, antes);
   }
-  return { TIPOS, chave, normP, id, por, touro, bot, can, nome, onde, igual, docFmt, vazio, inicial, saldos, lista, saldo, soma, minimo, situacao, porTouro, alertas, checar, registrar, editar, excluir, estornoDe, estornar, itensTransf, tudoBotijao, tudoCaneca, itensAjuste, salvarTouro, usos, nomeLista, apagarLista, valido, lerMovs, importar };
+  const negativos = S => [...saldos(S).values()].filter(x => x.q < 0);
+  return { TIPOS, chave, normP, id, por, touro, bot, can, nome, onde, igual, docFmt, vazio, inicial, saldos, lista, saldo, soma, minimo, situacao, porTouro, alertas, negativos, checar, registrar, editar, excluir, estornoDe, estornar, itensTransf, tudoBotijao, tudoCaneca, itensAjuste, salvarTouro, usos, nomeLista, apagarLista, valido, lerMovs, importar };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

@@ -1722,7 +1722,7 @@ async function redefinirSenha(id) {
 }
 // ---------------- NUVEM (Supabase) ----------------
 // Local-first: tudo é gravado no aparelho na hora; uma fila envia ao Supabase quando há internet.
-const K_CACHE = 'giatf.nuvem.lotes.v1', K_FILA = 'giatf.nuvem.fila.v1', K_PERFIL = 'giatf.nuvem.perfil.v1', K_CFGN = 'giatf.nuvem.cfg.v1';
+const K_CACHE = 'giatf.nuvem.lotes.v1', K_FILA = 'giatf.nuvem.fila.v1', K_PERFIL = 'giatf.nuvem.perfil.v1', K_CFGN = 'giatf.nuvem.cfg.v1', K_RECUS = 'giatf.nuvem.recusados.v1';
 let sb = null, canal = null, enviando = false, tPull = null;
 const nulo = v => v === '' || v === undefined ? null : v;
 const paraLinha = l => ({
@@ -1750,26 +1750,41 @@ async function enviar() {
   if (!sb || enviando || !navigator.onLine || !liberado()) { estadoSync(); return; }
   const f = fila(); if (!f.length) { estadoSync(); return; }
   enviando = true; estadoSync();
-  const feitos = new Set(); let erroRede = false, recusado = null;
+  const feitos = new Set(), recusados = []; let erroRede = false;
+  // Recusa definitiva (permissão ou dado inválido). Sessão vencida (PGRST30x) e queda de sinal não são recusa: ficam na fila
+  const ehRecusa = e => /^(42501|23|22|P0001|PGRST(?!30))/.test((e && e.code) || '');
+  // Envia tudo junto; se a nuvem recusar, envia um por um para separar só o que foi recusado
+  const lote = async (itens, mandar) => {
+    if (!itens.length) return;
+    const {error} = await mandar(itens);
+    if (!error) { itens.forEach(x => feitos.add(x.seq)); return; }
+    if (!ehRecusa(error)) throw error;
+    if (itens.length === 1) { feitos.add(itens[0].seq); recusados.push({item: itens[0], motivo: error.message || error.code}); return; }
+    for (const x of itens) await lote([x], mandar);
+  };
   try {
     const ups = f.filter(x => x.op === 'up').sort((a, b) => (a.linha.rodada || 1) - (b.linha.rodada || 1));
-    if (ups.length) { const {error} = await sb.from('gr_lotes').upsert(ups.map(x => x.linha)); if (error) throw error; ups.forEach(x => feitos.add(x.seq)); }
+    await lote(ups, xs => sb.from('gr_lotes').upsert(xs.map(x => x.linha)));
     const dels = f.filter(x => x.op === 'del');
-    if (dels.length) { const {error} = await sb.from('gr_lotes').delete().in('id', dels.map(x => x.id)); if (error) throw error; dels.forEach(x => feitos.add(x.seq)); }
+    await lote(dels, xs => sb.from('gr_lotes').delete().in('id', xs.map(x => x.id)));
     const cfg = f.filter(x => x.op === 'cfg').pop();
-    if (cfg) { const {error} = await sb.from('gr_config').update({cfg: cfg.cfg, atualizado_em: agora()}).eq('id', 1); if (error) throw error; f.filter(x => x.op === 'cfg').forEach(x => feitos.add(x.seq)); }
+    if (cfg) { await lote([cfg], xs => sb.from('gr_config').update({cfg: xs[0].cfg, atualizado_em: agora()}).eq('id', 1)); f.filter(x => x.op === 'cfg').forEach(x => feitos.add(x.seq)); }
   } catch (e) {
-    if (e && (e.code || '').match(/^(42501|23|22|P0001|PGRST)/)) recusado = e; else erroRede = true;
+    erroRede = true;
     console.warn('envio', e);
   }
-  if (recusado) { // o servidor recusou (permissão ou dado inválido): descarta e recarrega a versão da nuvem
-    f.forEach(x => feitos.add(x.seq));
-    toast('A nuvem recusou a alteração: ' + (recusado.message || recusado.code) + '. Os dados foram recarregados.');
+  if (recusados.length) { // só o recusado sai da fila, com cópia guardada no aparelho; o resto segue
+    ls.set(K_RECUS, ls.get(K_RECUS, []).concat(recusados.map(r => ({em: agora(), motivo: r.motivo, item: r.item}))).slice(-100));
+    const nomeR = r => r.item.op === 'cfg' ? 'Configurações' : r.item.linha ? r.item.linha.nome : 'Exclusão de lote';
+    const txt = recusados.slice(0, 5).map(r => nomeR(r) + ': ' + r.motivo).join(' · ') + (recusados.length > 5 ? ` · e mais ${recusados.length - 5}` : '');
+    let avisar = toast; try { if (window.__EMB && window.parent.__aviso) avisar = window.parent.__aviso; } catch (e) {}
+    avisar('A nuvem não aceitou ' + (recusados.length === 1 ? 'uma alteração' : recusados.length + ' alterações') + ' — ' + txt + '. As demais foram mantidas.');
   }
   ls.set(K_FILA, fila().filter(x => !feitos.has(x.seq)));
   enviando = false; estadoSync();
-  if (recusado) puxar();
+  if (recusados.length) puxar();
   if (erroRede) setTimeout(enviar, 30000);
+  else if (fila().length) enviar(); // chegou lançamento novo durante o envio
 }
 async function puxar() {
   if (!sb || !navigator.onLine || !liberado()) return;

@@ -406,7 +406,7 @@ function desenharCfg(){
    at('cfg-est','Estoque de sêmen','Botijões, canecas, raças, destinos, estoque mínimo e backup do estoque')+
    '</div></div>'+
    '<div class="card"><h2>Backup de tudo</h2><p class="sub">Um arquivo só com lotes, diagnósticos, calendário, Gestão à Vista, estoque de sêmen e hormônios.</p>'+
-   '<div class="acts"><button type="button" class="btn pri" id="bBaixar">Baixar backup (.json)</button></div><div class="msg" id="bMsg"></div><p class="sub" style="margin-top:10px">Os dados ficam na nuvem e em cada aparelho. Sem sinal, o app continua funcionando e envia tudo quando a internet voltar.</p></div>'+
+   '<div class="acts"><button type="button" class="btn pri" id="bBaixar">Baixar backup (.json)</button>'+(ehAdmin()?'<button type="button" class="btn" id="bRest">Restaurar backup</button><input type="file" id="bArq" accept=".json,application/json" hidden>':'')+'</div><div class="msg" id="bMsg"></div><p class="sub" style="margin-top:10px">Os dados ficam na nuvem e em cada aparelho. Sem sinal, o app continua funcionando e envia tudo quando a internet voltar.</p></div>'+
    (ehAdmin()?'<div class="card" id="cardExcluir" style="border-color:#e8b4b0"><h2 style="color:#b3261e">Excluir todos os dados</h2>'+
    '<p class="sub">Apaga da nuvem e de todos os aparelhos: lotes, diagnósticos, calendário, Gestão à Vista, estoque de sêmen e hormônios. Ficam guardados os usuários, as permissões e as cores do layout. Não dá para desfazer.</p>'+
    '<div class="acts" style="margin-top:0"><button type="button" class="btn sm" id="xBackup">1. Baixar backup antes</button></div>'+
@@ -453,14 +453,18 @@ $('#cfg').addEventListener('click',async function(e){
       catch(x){t.disabled=false;xm.style.color='#b3261e';xm.textContent='Não foi possível excluir: '+((x&&x.message)||'erro na nuvem')+'. Nada foi apagado.';return}}
     zerarEReiniciar(marca,'Todos os dados foram excluídos. Recarregando…');return}
   if(t.id==='bRest'){$('#bArq').click();return}
-  if(t.id==='bZerar'){if(!t.dataset.conf){t.dataset.conf='1';t.textContent='Confirmar: apagar o que foi lançado e voltar aos dados de 19/11/2026';$('#bMsg').textContent='Toque de novo para confirmar.';return}
-    recarregarModulos();Ponte.apagarTudo();['giatf.ui.v1','gav-view','gav-last-backup'].forEach(function(k){try{localStorage.removeItem(k)}catch(x){}});await Ponte.iniciar();topo();desenharCfg();$('#bMsg').textContent='Dados originais restaurados.';return}
 });
 $('#cfg').addEventListener('input',function(e){var t=e.target;if(t.id==='xConf'){$('#xExcluir').disabled=t.value.trim().toUpperCase()!=='EXCLUIR';return}if(t.dataset.cor)mudarCor(t.dataset.cor,t.value);else if(t.dataset.hex){var v=t.value.trim();if(v[0]!=='#')v='#'+v;if(hexOk(v))mudarCor(t.dataset.hex,v)}});
 $('#cfg').addEventListener('change',async function(e){
   if(e.target.id!=='bArq'||!e.target.files[0])return;
-  try{var o=JSON.parse(await e.target.files[0].text());recarregarModulos();Ponte.restaurar(o);aplicarTemaShell(lerTema());topo();desenharCfg();$('#bMsg').textContent='Backup restaurado.'}
-  catch(x){$('#bMsg').style.color='#b3261e';$('#bMsg').textContent=x.message||'Arquivo inválido.'}
+  var bm=$('#bMsg'),arq=e.target.files[0];e.target.value='';bm.style.color='';bm.textContent='Lendo o backup…';
+  try{var o;try{o=JSON.parse(await arq.text())}catch(x){throw new Error('Arquivo inválido.')}
+    var b=Ponte.lerBackup(o),dt=b.gerado?new Date(b.gerado).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'sem data';
+    var ok=await window.__previaLanc({titulo:'Restaurar backup',info:['Calendário, hormônios, estoque, metas e cores voltam ao que está no arquivo, em todos os aparelhos.'],linhas:[['Backup feito em',dt],['Lotes regravados',b.lotes.length],['Lançamentos de sêmen',b.est?b.est.movs.length:'não há no arquivo'],['Hormônios e produtos',b.em?(b.em.produtos||[]).length:'não há no arquivo'],['Lotes criados depois','ficam como estão'],['Usuários e permissões','não mudam']]});
+    if(!ok){bm.textContent='Restauração cancelada. Nada mudou.';return}
+    bm.textContent='Restaurando…';recarregarModulos();var r=await Ponte.restaurar(o);recarregarModulos();aplicarTemaShell(lerTema());topo();desenharCfg();
+    $('#bMsg').textContent='Backup restaurado: '+r.lotes+' lotes.'+(r.enviado?'':' O envio para a nuvem termina na próxima sincronização.')}
+  catch(x){bm=$('#bMsg');bm.style.color='#b3261e';bm.textContent=x.message||'Arquivo inválido.'}
 });
 
 /* ---------- login, sincronização e atualização ---------- */
