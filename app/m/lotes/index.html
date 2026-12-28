@@ -120,6 +120,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:1180px
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none}
 .chips button{flex:none;border:1px solid var(--line);background:var(--surf);border-radius:99px;padding:7px 14px;font-size:14px;cursor:pointer;min-height:38px}
 .chips button.on{background:var(--acao);color:#fff;border-color:var(--acao)}
+.chips button small{opacity:.7;font-size:12px;margin-left:2px}
+.chipsRet{align-items:center}.chipsRet .rotChip{flex:none;font-size:12.5px;font-weight:600;color:var(--ink2,#555);margin-right:2px}
+.chipsRet button.on{background:var(--pri,#1f3a5f);border-color:var(--pri,#1f3a5f)}
 .mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
 .mini div{background:var(--surf2);border-radius:10px;padding:6px 8px}
 .mini b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
@@ -489,7 +492,7 @@ function juntar(evs) {
 // ---------------- estado ----------------
 const S = {
   lotes: [], cfg: JSON.parse(JSON.stringify(CFG0)), user: null, modo: 'local', sync: {estado: 'local', pend: 0},
-  view: 'inicio', param: null, pilha: [], busca: '', filtroSt: 'todos', fIni: {estacao: '', fazenda: ''},
+  view: 'inicio', param: null, pilha: [], busca: '', filtroSt: 'todos', filtroRet: '', fIni: {estacao: '', fazenda: ''},
   fRel: {estacao: '', fazenda: '', categoria: '', lote: '', de: '', ate: ''}, relTipo: 'lote', cal: null, exemplo: false,
   usuarios: [], mostrarTodosDGF: false
 };
@@ -793,13 +796,21 @@ const r1 = v => v == null ? null : +v.toFixed(1);
 function vLotes() {
   if (!S.lotes.length) return vVazio();
   const q = S.busca.trim().toLowerCase(), fs = S.filtroSt;
+  const rets = fazendasUsadas().filter(f => S.lotes.some(l => l.fazenda === f));
+  if (S.filtroRet && !rets.includes(S.filtroRet)) S.filtroRet = '';
+  const fr = S.filtroRet;
   const FL = [['todos', 'Todos'], ['ativos', 'Ativos'], ['protocolo', 'Em protocolo'], ['aguardando', 'Aguardando DG'], ['decisao', 'Decidir'], ['ressinc', 'Em ressinc.'], ['encerrado', 'Encerrados']];
   let ls_ = S.lotes.filter(l => !q || [l.nome, l.categoria, l.fazenda, nomeFaz(l.fazenda), l.protocolo].join(' ').toLowerCase().includes(q));
   ls_ = ls_.filter(l => { const s = status(l);
     return fs === 'todos' || (fs === 'ativos' && ATIVOS.includes(s)) || (fs === 'ressinc' && rod(l) > 1 && ATIVOS.includes(s)) || (fs === 'encerrado' && ['encerrado', 'finalizado', 'ressinc'].includes(s)) || s === fs; });
+  const porRet = {}; ls_.forEach(l => { porRet[l.fazenda] = (porRet[l.fazenda] || 0) + 1; });
+  const totSt = ls_.length;
+  if (fr) ls_ = ls_.filter(l => l.fazenda === fr);
   ls_ = ordenarFamilias(ls_);
+  const chipsRet = rets.length > 1 ? `<div class="chips chipsRet" role="group" aria-label="Filtrar por retiro"><span class="rotChip">Retiro</span><button data-act="filtroRet" data-v="" class="${!fr ? 'on' : ''}">Todos <small>${fN(totSt)}</small></button>${rets.map(f => `<button data-act="filtroRet" data-v="${h(f)}" class="${fr === f ? 'on' : ''}">${h(nomeFaz(f))} <small>${fN(porRet[f] || 0)}</small></button>`).join('')}</div>` : '';
   return `${bannerExemplo()}<input type="search" id="busca" placeholder="Buscar lote, retiro, categoria…" value="${h(S.busca)}" aria-label="Buscar" style="margin-bottom:10px">
   <div class="chips">${FL.map(([k, t]) => `<button data-act="filtroSt" data-v="${k}" class="${fs === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  ${chipsRet}
   <div class="list">${ls_.length ? ls_.map(itemLote).join('') : '<p class="sub">Nenhum lote neste filtro.</p>'}</div>`;
 }
 function itemLote(l) {
@@ -1893,6 +1904,7 @@ document.addEventListener('click', async e => {
     case 'voltar': return voltar();
     case 'novoLote': return go('loteForm', null);
     case 'filtroSt': S.filtroSt = v; return render();
+    case 'filtroRet': S.filtroRet = v || ''; return render();
     case 'regIA': return regIA(id);
     case 'enviar': return compartilhar([id], v);
     case 'pdfLotes': return envio && envio.pdf && enviarArquivos(envio.pdf, 'PDF');
