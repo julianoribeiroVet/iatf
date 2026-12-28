@@ -400,6 +400,8 @@ function siglaLote(nome) {
   return m ? {num: m[1] + m[2].toUpperCase(), rs: m[3].length} : null;
 }
 const nIATF = r => (r || 1) + 'ª IATF';
+// Lote com "Está no calendário? Não" (Planilha da estação) ainda não foi liberado
+const foraCalendario = l => rod(l) === 1 && /^n[aã]o$/i.test(String((((l.extras || {}).gav) || {}).calendario || '').trim());
 // Liga sozinho, pela sigla, o lote R/RR ao lote de origem do mesmo retiro e estação; devolve os lotes alterados
 function ligarPorSigla(lotes) {
   const por = new Map(lotes.map(l => [l.id, l])), mud = new Map(), ligados = [];
@@ -676,7 +678,9 @@ function vInicio() {
   ];
   const linFun = fun.map(([lb, v, c]) => `<div class="fr"><span class="lb">${h(lb)}</span><span class="vl">${fN(v)} <small class="sub">${fP(pct(v, E))}</small></span><div class="bar"><i style="width:${Math.min(100, (v || 0) / E * 100).toFixed(1)}%;background:${c}"></i></div></div>`);
   if (a.fd) linFun.push(`<div class="fr"><span class="lb">Prenhez no DG final (${fN(a.fd)} diagnosticadas nos lotes com DG final)</span><span class="vl">${fN(a.fp)} <small class="sub">${fP(a.final)}</small></span><div class="bar"><i style="width:${(a.final || 0).toFixed(1)}%;background:var(--fin)"></i></div></div>`);
+  const aLib = ls_.filter(foraCalendario);
   const alerts = [
+    ...(aLib.length ? [`<button class="alert" data-act="liberarCal"><b>Liberar</b><span>${aLib.length} lote${aLib.length > 1 ? 's' : ''} fora do calendário (${fN(aLib.reduce((a, l) => a + (+l.implantadas || 0), 0))} vacas): ${h(aLib.slice(0, 4).map(curto).join(', '))}${aLib.length > 4 ? ' e outros' : ''}. Não entram na Gestão à Vista até serem liberados.</span></button>`] : []),
     ...decid.map(l => `<button class="alert bad" data-go="lote" data-id="${h(l.id)}"><b>Decidir</b><span>${h(curto(l))}: as vazias do ${dgNome(l)} vão para ressincronização?</span></button>`),
     ...atras.slice(0, 6).map(e => `<button class="alert bad" data-go="lote" data-id="${h(e.lote.id)}"><b>Atrasado</b><span>${h(e.titulo)} de ${h(curto(e.lote))} — previsto ${fD(e.data)} (${difDias(t, e.data)} dias)</span></button>`),
     ...prox.slice(0, 6).map(e => `<button class="alert" data-go="lote" data-id="${h(e.lote.id)}"><b>${e.data === t ? 'Hoje' : fDc(e.data)}</b><span>${h(e.titulo)} · ${h(curto(e.lote))}</span></button>`)
@@ -1954,6 +1958,7 @@ document.addEventListener('click', async e => {
     case 'novoLote': return go('loteForm', null);
     case 'filtroSt': S.filtroSt = v; return render();
     case 'filtroRet': S.filtroRet = v || ''; return render();
+    case 'liberarCal': try { if (window.parent !== window) { window.parent.location.hash = 'planilha'; return; } } catch (er) {} return go('lotes');
     case 'regIA': return regIA(id);
     case 'enviar': return compartilhar([id], v);
     case 'pdfLotes': return envio && envio.pdf && enviarArquivos(envio.pdf, 'PDF');

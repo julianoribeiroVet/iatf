@@ -173,6 +173,12 @@ legend{font-family:var(--font-display);font-weight:700;font-size:16px;padding:0 
 .cfg section{min-width:0}
 .issues{background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);border-radius:var(--r);padding:12px 14px;margin-bottom:14px}
 .issues summary{cursor:pointer;font-weight:700;color:var(--warn)}
+.liberar{background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);border-radius:var(--r);padding:12px 14px;margin-bottom:14px}
+.liberar h3{margin:0 0 2px;font-size:15px;color:var(--warn)}.liberar p{margin:0 0 8px;font-size:13px;color:var(--fg)}
+.liberar ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.liberar li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--surface);border-radius:8px;padding:7px 10px}
+.liberar li b{flex:1 1 220px;font-size:13.5px}.liberar li small{color:var(--muted);font-size:12.5px}
+.chip.fora{background:var(--warn-bg);color:var(--warn)}
 .issues ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}
 .issues button{background:none;border:0;padding:0;color:var(--brand);font-weight:700;cursor:pointer;text-decoration:underline}
 .chip.warn{background:var(--warn-bg);color:var(--warn)}
@@ -447,10 +453,22 @@ function issuesOf(l){
   if(!l.retiro || !l.categoria) out.push("Lote sem retiro ou sem categoria: não entra nos quadros do painel.");
   return out;
 }
+/* Lote marcado "Está no calendário? Não" ainda não foi liberado: fica fora dos resultados até ser liberado */
+const foraCal = l => String(l.calendario||"").trim().toLowerCase()==="não" || String(l.calendario||"").trim().toLowerCase()==="nao";
+const lotesFora = () => [...S.lotes.values()].filter(foraCal).sort((a,b)=>nOr0(a.n)-nOr0(b.n)||sortPT(a.lote,b.lote));
+function avisoLiberar(){
+  const L=lotesFora(); if(!L.length) return "";
+  const vac=L.reduce((a,l)=>a+nOr0(has(l.implant)?l.implant:l.vacas),0);
+  return `<section class="liberar" role="status"><h3>${L.length} lote${L.length>1?"s":""} a liberar para o calendário · ${int(vac)} vacas</h3>
+  <p>Estes lotes estão com “Está no calendário? Não” e ficam fora dos resultados da Gestão à Vista até serem liberados.</p>
+  <ul>${L.map(l=>{ const vv=nOr0(has(l.implant)?l.implant:l.vacas), conf=S.liberando===l.id;
+    return `<li><b>${esc(l.lote||"(sem nome)")}</b><small>${esc(l.retiro||"—")} · ${esc(l.categoria||"—")} · ${int(vv)} vacas${l.d0_1?` · D0 ${fmtD(l.d0_1)}`:""}</small>
+    <button class="btn sm" data-open="${esc(l.id)}">Abrir</button>${S.canWrite?(conf?`<button class="btn sm primary" data-liberar-ok="${esc(l.id)}">Confirmar liberação</button><button class="btn sm" data-liberar-nao="1">Refazer</button>`:`<button class="btn sm primary" data-liberar="${esc(l.id)}">Liberar</button>`):""}</li>` }).join("")}</ul></section>`;
+}
 function aggregate(viewId){
   const v=VIEWS.find(x=>x.id===viewId);
   const parts = v.sum ? v.sum.map(id=>VIEWS.find(x=>x.id===id)) : [v];
-  const lots=[...S.lotes.values()];
+  const lots=[...S.lotes.values()].filter(l=>!foraCal(l));
   const cats=S.cfg.categorias.slice(), rets=S.cfg.retiros.slice();
   lots.forEach(l=>{ if(l.categoria && !cats.includes(l.categoria)) cats.push(l.categoria); if(l.retiro && !rets.includes(l.retiro)) rets.push(l.retiro) });
   const blank=()=>({prot:0,ins:0,diag:0,pren:0});
@@ -465,7 +483,7 @@ function aggregate(viewId){
 const rate = o => o.diag>0 ? o.pren/o.diag : null;
 function acumulada(){ const z=()=>({prot:0,p1:0,p2:0,p3:0}), res={cats:{},t:z()};
   [...S.cfg.categorias].forEach(c=>res.cats[c]=z());
-  S.lotes.forEach(l=>{ if(!l.categoria||!l.retiro) return; const o=res.cats[l.categoria]||(res.cats[l.categoria]=z());
+  S.lotes.forEach(l=>{ if(!l.categoria||!l.retiro||foraCal(l)) return; const o=res.cats[l.categoria]||(res.cats[l.categoria]=z());
     [["prot","implant"],["p1","pren1"],["p2","pren2"],["p3","pren3"]].forEach(([k,f])=>{ o[k]+=nOr0(l[f]); res.t[k]+=nOr0(l[f]) }) });
   return res }
 function lastUpdate(){ let m=""; S.lotes.forEach(l=>{ if(l.updatedAt && l.updatedAt>m) m=l.updatedAt }); return m ? m.slice(0,10) : null }
@@ -581,6 +599,7 @@ function renderPainel(){
     <span style="flex:1"></span>${S.dl?`<button class="btn primary" data-act="pdf">Gerar PDF · ${esc(v.dg?"DG Final":v.label)}</button><button class="btn sm" data-act="export-xlsx">Exportar planilha</button>`:""}</div>`;
   if(!S.lotes.size){ return h+emptyState() }
   if(!A.rets.length){ return h+`<div class="empty"><h2>Cadastre os retiros</h2><p>Os quadros são montados por retiro. Adicione-os em Configurações.</p><div class="inline"><button class="btn primary" data-goto="config">Abrir configurações</button></div></div>` }
+  h+=avisoLiberar();
   h+=`<div class="board">`;
   A.catList.forEach(c=>{ const any=A.rets.some(r=>A.cats[c][r].prot||A.cats[c][r].diag||A.cats[c][r].ins);
     if(!any && !S.cfg.categorias.includes(c)) return;
@@ -624,6 +643,7 @@ function renderLotes(){
   if(!S.lotes.size) return h+emptyState();
   const allIss=[...S.lotes.values()].sort((a,b)=>nOr0(a.n)-nOr0(b.n)).map(l=>[l,issuesOf(l)]).filter(x=>x[1].length);
   if(allIss.length) h+=`<details class="issues"${allIss.length<=4?" open":""}><summary>Pontos para conferir: ${allIss.reduce((a,x)=>a+x[1].length,0)} em ${allIss.length} lote(s)</summary><ul>${allIss.map(([l,is])=>is.map(i=>`<li><button data-open="${esc(l.id)}">${esc(l.lote||"(sem nome)")}</button>: ${esc(i)}</li>`).join("")).join("")}</ul></details>`;
+  h+=avisoLiberar();
   const q=f.q.trim().toLowerCase();
   const list=[...S.lotes.values()].filter(l=>(!f.retiro||l.retiro===f.retiro)&&(!f.categoria||l.categoria===f.categoria)&&(!q||[l.lote,l.carimbo,l.raca,l.retiro,l.categoria].join(" ").toLowerCase().includes(q)))
     .sort((a,b)=>nOr0(a.n)-nOr0(b.n)||sortPT(a.lote,b.lote));
@@ -631,7 +651,7 @@ function renderLotes(){
   const t=todayISO();
   h+=`<div class="card tw"><table class="list"><thead><tr><th>Nº</th><th>Lote</th><th>Retiro</th><th>Categoria</th><th class="r">Vacas</th><th>D0 IATF1</th><th class="r">Implant.</th><th class="r">Puerpério</th><th class="r">Diag. 1</th><th class="r">P/IATF1</th><th>Próximo manejo</th></tr></thead><tbody>`;
   list.forEach(l=>{ const ne=nextEvent(l), m=metasFor("iatf1",l.categoria), tx=calc(l,"tx1"), dd=ne?diffDays(ne.date,t):null;
-    h+=`<tr data-lote="${esc(l.id)}" tabindex="0"><td class="num">${esc(l.n??"")}</td><td><b>${esc(l.lote||"(sem nome)")}</b>${issuesOf(l).length?` <span class="chip warn" title="${esc(issuesOf(l).join(" "))}">conferir</span>`:""}</td><td>${esc(l.retiro||"—")}</td><td>${esc(l.categoria||"—")}</td>
+    h+=`<tr data-lote="${esc(l.id)}" tabindex="0"><td class="num">${esc(l.n??"")}</td><td><b>${esc(l.lote||"(sem nome)")}</b>${foraCal(l)?' <span class="chip fora" title="Fora dos resultados até ser liberado">a liberar</span>':""}${issuesOf(l).length?` <span class="chip warn" title="${esc(issuesOf(l).join(" "))}">conferir</span>`:""}</td><td>${esc(l.retiro||"—")}</td><td>${esc(l.categoria||"—")}</td>
     <td class="r">${int(nOr0(l.vacas))}</td><td>${fmtD(l.d0_1)}</td><td class="r">${has(l.implant)?int(+l.implant):"—"}</td><td class="r">${calc(l,"puerp")??"—"}</td><td class="r">${has(l.diag1)?int(+l.diag1):"—"}</td>
     <td class="r">${tx==null?"—":pill(tx,m)}</td><td>${ne?`<span class="chip ${dd===0?"today":dd<=7?"next":""}">${esc(ne.label)} · ${dd===0?"hoje":fmtDs(ne.date)}${ne.prev?" (prev.)":""}</span>`:'<span class="chip">—</span>'}</td></tr>` });
   h+=`</tbody><tfoot><tr><td></td><td><b>${list.length} lote(s)</b></td><td></td><td></td><td class="r"><b>${int(tot.v)}</b></td><td></td><td class="r"><b>${int(tot.i)}</b></td><td></td><td class="r"><b>${int(tot.d)}</b></td><td class="r"><b>${pct(tot.d?tot.p/tot.d:null)}</b></td><td></td></tr></tfoot></table></div>`;
@@ -1070,6 +1090,11 @@ document.addEventListener("click", async ev=>{
   if(t.dataset.goto){ S.tab=t.dataset.goto; render(); return }
   if(t.dataset.lote && t.tagName==="TR"){ openEditor(t.dataset.lote); return }
   if(t.dataset.open){ openEditor(t.dataset.open); return }
+  if(t.dataset.liberar){ S.liberando=t.dataset.liberar; render(); return }
+  if(t.dataset.liberarNao){ S.liberando=null; render(); return }
+  if(t.dataset.liberarOk){ const l=S.lotes.get(t.dataset.liberarOk); S.liberando=null; if(!l){ render(); return }
+    try{ await store.saveLote(Object.assign(structuredClone(l),{calendario:"Sim"})); toast(`${l.lote} liberado: as vacas já entram nos resultados`); }catch(e){ toast("Não foi possível liberar: "+(e.code||e.message)) }
+    render(); return }
   if(t.dataset.usepv){ S.editing.l[t.dataset.usepv]=t.dataset.v; S.editing.dirty=true; const sc=$(".drawer").scrollTop; renderEditor(); $(".drawer").scrollTop=sc; return }
   if(t.dataset.rm){ const [list,i]=t.dataset.rm.split("|"); const name=S.cfg[list][+i]; const inUse=[...S.lotes.values()].some(l=>l[list==="retiros"?"retiro":"categoria"]===name);
     if(inUse){ toast(`“${name}” tem lotes cadastrados. Mude os lotes antes de remover.`); return } S.cfg[list].splice(+i,1); cfgChanged(true); render(); return }
