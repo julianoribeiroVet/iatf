@@ -27,7 +27,6 @@ js/logo.js               Logo usada na tela e no PDF
 vendor/                  Bibliotecas (Supabase e jsPDF) — sem depender de CDN
 icons/                   Ícones do app
 supabase/schema.sql      Banco de dados + regras de segurança
-dados-iniciais/          Backup com seus lotes atuais, para importar
 ```
 
 ---
@@ -94,7 +93,7 @@ window.IATF_CONFIG = {
 
 1. Entre com seu e-mail e senha.
 2. Na aba **Calendário**, clique em **📂 Importar Backup** e escolha
-   `dados-iniciais/backup-iatf-2026-10-03.json` (seus 8 lotes, parâmetros e lançamentos).
+   o arquivo de backup guardado no seu computador (não guarde backups neste repositório: ele é público).
 3. Pronto: os dados vão para a nuvem e aparecem em todos os aparelhos.
 
 ---
