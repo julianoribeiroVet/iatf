@@ -162,7 +162,8 @@
     var caixa = f.closest('#dlg, .modal, #sheet, [role=dialog], .card') || f, h = caixa.querySelector('h1,h2,h3') || (f.ownerDocument.querySelector('#sheet h2'));
     var titulo = h ? limpa(h.textContent) : 'Lançamento';
     var info = []; caixa.querySelectorAll('.sub, .small.muted, .muted').forEach(function (x, i) { if (i < 2 && x.textContent.trim().length < 140 && !x.querySelector('input,select')) info.push(limpa(x.textContent)); });
-    return { titulo: titulo, info: info.filter(Boolean).slice(0, 2), linhas: linhas };
+    var dest = []; f.querySelectorAll('[data-previa]').forEach(function (x) { if (!x.hidden && x.textContent.trim()) dest.push(limpa(x.textContent)); });
+    return { titulo: titulo, info: dest.concat(info.filter(Boolean)).slice(0, 2), linhas: linhas };
   }
   document.addEventListener('submit', function (e) {
     var f = e.target, b = e.submitter || null;

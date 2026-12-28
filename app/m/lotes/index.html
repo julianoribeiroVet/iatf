@@ -394,6 +394,37 @@ function nomeRessinc(nome) {
   const m = (nome || '').match(/^(\s*[A-Za-zÀ-ú]+\s*\d+R*)/);
   return m ? m[1] + 'R' + nome.slice(m[1].length) : (nome || 'Lote') + ' R';
 }
+// Sigla do lote: Lt01 = 1ª IATF · Lt01R = 2ª IATF (ressinc. das vazias do Lt01) · Lt01RR = 3ª IATF
+function siglaLote(nome) {
+  const m = String(nome || '').match(/^\s*(?:Lt|Lote)\s*0*(\d+)([A-QS-Z]?)(R*)(?![A-Za-zÀ-ú0-9])/i);
+  return m ? {num: m[1] + m[2].toUpperCase(), rs: m[3].length} : null;
+}
+const nIATF = r => (r || 1) + 'ª IATF';
+// Liga sozinho, pela sigla, o lote R/RR ao lote de origem do mesmo retiro e estação; devolve os lotes alterados
+function ligarPorSigla(lotes) {
+  const por = new Map(lotes.map(l => [l.id, l])), mud = new Map(), ligados = [];
+  const temFilho = (o, exceto) => lotes.some(c => c.origemId === o.id && c.id !== exceto);
+  const desce = (o, alvo) => { let x = o, g = 0; while (x && x.origemId && g++ < 12) { if (x.origemId === alvo) return true; x = por.get(x.origemId); } return false; };
+  for (let volta = 0; volta < 4; volta++) {
+    let algum = false;
+    lotes.filter(l => !l.origemId || !por.has(l.origemId)).forEach(l => {
+      const s = siglaLote(l.nome); if (!s || !s.rs) return;
+      const cand = lotes.filter(o => { if (o.id === l.id || o.fazenda !== l.fazenda) return false;
+        if (o.estacao && l.estacao && o.estacao !== l.estacao) return false;
+        const so = siglaLote(o.nome); return so && so.num === s.num && so.rs === s.rs - 1 && !temFilho(o, l.id) && !desce(o, l.id); });
+      if (cand.length !== 1) return;
+      const o = cand[0];
+      l.origemId = o.id; l.rodada = rod(o) + 1; mud.set(l.id, l); ligados.push([l, o]); algum = true;
+      if (o.dg && o.ressinc !== 'sim') { o.ressinc = 'sim'; mud.set(o.id, o); }
+    });
+    if (!algum) break;
+  }
+  // a rodada de quem vem depois acompanha (Lt01RR = 3ª IATF)
+  const acerta = (o, g) => lotes.filter(c => c.origemId === o.id).forEach(c => { if (rod(c) !== rod(o) + 1) { c.rodada = rod(o) + 1; mud.set(c.id, c); } if (g < 12) acerta(c, g + 1); });
+  lotes.filter(l => !l.origemId || !por.has(l.origemId)).forEach(r => acerta(r, 0));
+  ligarPorSigla.ultimos = ligados;
+  return [...mud.values()];
+}
 function curto(l) {
   const m = (l.nome || '').match(/^\s*([A-Za-zÀ-ú]+\s*\d+R*)/);
   const base = m ? m[1].replace(/\s+/g, '') : (l.nome || '').slice(0, 12);
@@ -517,6 +548,7 @@ const Dados = {
       if (S.user && !l.criadoPor) l.criadoPor = S.user.nome;
       const i = S.lotes.findIndex(x => x.id === l.id); if (i >= 0) S.lotes[i] = l; else S.lotes.push(l);
     });
+    if (pode('editar')) { const extra = ligarPorSigla(S.lotes).filter(x => !lista.includes(x)); extra.forEach(l => { l.atualizadoEm = agora(); }); lista = lista.concat(extra); }
     if (S.modo === 'nuvem') { gravarCache(); enfileirar(lista.map(l => ({op: 'up', id: l.id, linha: paraLinha(l)}))); }
     else gravarLocal();
   },
@@ -817,7 +849,7 @@ function itemLote(l) {
   const m = met(l), r = rod(l);
   return `<button class="item ${r === 2 ? 'filho' : r > 2 ? 'neto' : ''}" data-go="lote" data-id="${h(l.id)}">
     <div class="nm">${h(l.nome)}</div>
-    <div class="tags">${tagSt(l)}<span class="tag">${h(l.categoria)}</span><span class="tag">${h(nomeFaz(l.fazenda))}</span>${r > 1 ? `<span class="tag s-res">${rodNome(r)}</span>` : ''}</div>
+    <div class="tags">${tagSt(l)}<span class="tag">${h(l.categoria)}</span><span class="tag">${h(nomeFaz(l.fazenda))}</span>${r > 1 ? `<span class="tag s-res">${nIATF(r)} · ressinc.</span>` : ''}</div>
     <div class="mini"><div><b>${fN(m.impl)}</b><span>Implant.</span></div><div><b>${l.inseminadas > 0 ? fN(m.ins) : '—'}</b><span>Insem.</span></div><div><b>${l.dg ? fN(m.pr) : '—'}</b><span>Prenhas</span></div><div><b>${fP(m.prenhez)}</b><span>${dgNome(l)}</span></div></div>
     <div class="meta">D0 ${fD(l.d0)} · IA ${fD(l.dataIA)}${l.dg ? ' · ' + dgNome(l) + ' ' + fD(l.dg.data) : ''}</div></button>`;
 }
@@ -904,7 +936,8 @@ function vLoteForm() {
     ${rs ? `<p class="sub">Herdado de ${h(orig ? orig.nome : 'lote de origem')}: ${h(l.categoria)} · ${h(nomeFaz(l.fazenda))} · estação ${h(l.estacao)}</p>` : '<p class="sub">Campos com * são obrigatórios. Datas de IA e DG são calculadas pelo D0 e podem ser ajustadas.</p>'}
     <div style="height:12px"></div>
     <label class="f"><span>Nome do lote <em>*</em></span><input type="text" name="nome" id="fNome" value="${h(v.nome)}" placeholder="Lt03 - AF - Mult. Cr10 EM 26/27" autocomplete="off" required>
-      <small>${rs ? 'Lote de ressincronização: o R vem logo após o número.' : 'Ao digitar no padrão Lt03 - AF - Mult. Cr10 EM 26/27, o app preenche retiro, categoria, carimbo e estação.'}</small></label>
+      <small>${rs ? 'Lote de ressincronização: o R vem logo após o número.' : 'Ao digitar no padrão Lt03 - AF - Mult. Cr10 EM 26/27, o app preenche retiro, categoria, carimbo e estação. Sigla Lt03 = 1ª IATF, Lt03R = 2ª IATF, Lt03RR = 3ª IATF.'}</small></label>
+    ${rs ? '' : '<p class="help" id="fSigla" data-previa style="margin:-6px 0 12px" hidden></p>'}
     ${rs ? '' : `
     <div class="f"><span>Categoria animal <em>*</em></span><div class="seg">${CATS.map(c => `<label><input type="radio" name="categoria" value="${h(c)}"${v.categoria === c ? ' checked' : ''}><span>${h(c)}</span></label>`).join('')}</div></div>
     <div class="row2"><label class="f"><span>Retiro</span><select name="fazenda" id="fFaz">${selRetiro(v.fazenda)}</select></label>
@@ -931,8 +964,21 @@ posRender.loteForm = () => {
     const r = analisarNome(n.value), f = n.form;
     if (r.fazenda) { if (![...f.fazenda.options].some(o => o.value === r.fazenda)) f.fazenda.add(new Option(r.fazenda, r.fazenda)); f.fazenda.value = r.fazenda; } if (r.carimbo) f.carimbo.value = r.carimbo; if (r.estacao) f.estacao.value = r.estacao;
     if (r.categoria) { const x = f.querySelector(`input[name=categoria][value="${r.categoria}"]`); if (x) x.checked = true; }
+    dicaSigla(f);
   });
+  if (!S.param && n.form.fazenda) { n.form.fazenda.addEventListener('change', () => dicaSigla(n.form)); dicaSigla(n.form); }
 };
+function dicaSigla(f) {
+  const el = $('#fSigla'); if (!el) return;
+  const sg = siglaLote(f.nome.value), faz = (f.fazenda && f.fazenda.value || '').toUpperCase(), est = f.estacao ? f.estacao.value.trim() : '';
+  if (!sg || !sg.rs) { el.hidden = true; return; }
+  const cand = S.lotes.filter(o => o.fazenda === faz && (!o.estacao || !est || o.estacao === est) && (x => x && x.num === sg.num && x.rs === sg.rs - 1)(siglaLote(o.nome)));
+  const livre = cand.filter(o => !filhoDe(o)), base = 'Lt' + sg.num + 'R'.repeat(sg.rs - 1);
+  el.hidden = false;
+  el.innerHTML = livre.length === 1 ? `Sigla com ${'R'.repeat(sg.rs)}: entra como <b>${nIATF(sg.rs + 1)}</b>, ligado ao <b>${h(livre[0].nome)}</b>.`
+    : cand.length ? `O ${h(base)} deste retiro já tem ressincronização ligada. Este lote ficará como lote separado.`
+    : `Sigla de ${nIATF(sg.rs + 1)}, mas ainda não há ${h(base)}${faz ? ' em ' + h(nomeFaz(faz)) : ''}. Ao cadastrar o ${h(base)}, os dois se ligam sozinhos.`;
+}
 function salvarLoteForm(f) {
   const old = S.param ? porId(S.param) : null, fd = new FormData(f), err = $('#fErr');
   const v = k => (fd.get(k) || '').toString().trim();
@@ -952,7 +998,9 @@ function salvarLoteForm(f) {
   if (!veRetiro(o.fazenda)) e.push(o.fazenda ? `Você não tem acesso ao retiro ${o.fazenda}. Seus retiros: ${meusRetiros().join(', ')}.` : 'Escolha o retiro.');
   if (e.length) { err.innerHTML = e.map(h).join('<br>'); err.scrollIntoView({block: 'center'}); return; }
   if (o.fazenda && !S.cfg.fazendas.some(x => x.sigla === o.fazenda) && pode('cfg')) Dados.salvarCfg(Object.assign({}, S.cfg, {fazendas: [...S.cfg.fazendas, {sigla: o.fazenda, nome: o.fazenda}]}));
-  Dados.salvar([o]); toast(old ? 'Lote salvo.' : 'Lote cadastrado.');
+  Dados.salvar([o]);
+  const lg = (ligarPorSigla.ultimos || []).find(x => x[0].id === o.id);
+  toast(lg ? `${old ? 'Lote salvo' : 'Lote cadastrado'} como ${nIATF(rod(lg[0]))}, ligado ao ${curto(lg[1])}.` : (old ? 'Lote salvo.' : 'Lote cadastrado.'));
   irPara('lote', o.id);
 }
 
@@ -1727,6 +1775,7 @@ async function puxar() {
   const serv = data.map(deLinha).filter(l => !dels.has(l.id) && !ups.has(l.id));
   const locais = S.lotes.filter(l => ups.has(l.id));
   S.lotes = serv.concat(locais); filtrarRetiros(); gravarCache();
+  if (pode('editar')) { const lig = ligarPorSigla(S.lotes); if (lig.length) Dados.salvar(lig); }
   const c = await sb.from('gr_config').select('cfg').eq('id', 1).maybeSingle();
   if (c.data && c.data.cfg && !pend.some(x => x.op === 'cfg')) { S.cfg = Object.assign(JSON.parse(JSON.stringify(CFG0)), c.data.cfg); ls.set(K_CFGN, S.cfg); }
   if (pode('usu')) await carregarUsuarios();
@@ -1997,6 +2046,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
     catch (e) { S.modo = 'local'; carregarLocal(); toast('Falha ao conectar à nuvem: ' + e.message); }
   }
   S.sync = {estado: 'local', pend: 0};
+  if (!S.exemplo && pode('editar')) { const lig = ligarPorSigla(S.lotes); if (lig.length) Dados.salvar(lig); }
   render();
 })();
 window.__IATF = {S, met, agreg, familia, nomeRessinc, analisarNome, relatorio, eventos, juntar, go, Dados, pode, render, irPara, sb: () => sb};

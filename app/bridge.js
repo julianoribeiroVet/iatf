@@ -88,8 +88,9 @@ var Ponte = (function () {
           if (!c['d0r' + i]) c['d0r' + i] = r.dg.data;
           var dx = extras(r.dg, ['data', 'diagnosticadas', 'prenhas']); if (Object.keys(dx).length) x.dgX = dx;
           if (filho && filho.d0 && filho.d0 !== r.dg.data) x.dgData = r.dg.data;
-          if (filho) c['ressinc' + i] = filho.implantadas; else if (r.ressinc === 'nao') { c['ressinc' + i] = 0; x.ressincNao = true; }
+          if (!filho && r.ressinc === 'nao') { c['ressinc' + i] = 0; x.ressincNao = true; }
         }
+        if (filho && i <= 3) c['ressinc' + i] = filho.implantadas; // o lote R conta na IATF seguinte mesmo antes do DG do lote de origem
         if (i > 1) { x.id = r.id; x.nome = r.nome; }
         if (r.dgFinal) { c.dataDG = r.dgFinal.data; c.totalDG = r.dgFinal.diagnosticadas; c.prenDG = r.dgFinal.prenhas; }
         g.r[i] = x;
