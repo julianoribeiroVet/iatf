@@ -3,7 +3,7 @@
   var KEY = 'jsrural-dados-v2';
   function dataHoje() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   window.pc = {
-    carregar: async function () { return { dados: localStorage.getItem(KEY) }; },
+    carregar: async function () { return { dados: localStorage.getItem(KEY), semModelo: true }; },
     salvar: async function (t) { localStorage.setItem(KEY, t); },
     arquivo: async function (nome, txt) { var ok = await window.__salvarBlob(nome, new Blob([txt], { type: /\.json$/i.test(nome) ? 'application/json' : 'text/csv' })); return ok ? nome : ''; },
     pdf: async function (nome, html, deitado) { await window.__htmlParaPdf(nome, html, deitado); return nome; },

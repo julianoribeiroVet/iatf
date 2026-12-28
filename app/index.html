@@ -270,7 +270,7 @@ $('#btVolta').addEventListener('click',function(){location.hash='config'});
 // Antes de fechar/ocultar a página, guarda o que mudou no módulo aberto
 function guardarAtual(){if(modAtual)try{Ponte.recolher(modAtual)}catch(e){}}
 window.addEventListener('pagehide',guardarAtual);
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')guardarAtual()});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){guardarAtual();setTimeout(sincronizar,0)}});
 
 /* ---------- Prévia dos PDFs antes de baixar ---------- */
 var PV={res:null,blob:null,nome:'',doc:null,esc:1};
@@ -330,7 +330,7 @@ window.__previaLanc=function(r){
   $('#lanc').classList.add('on');setTimeout(function(){$('#lcOk').focus()},30);
   return new Promise(function(ok){LC=ok});
 };
-function fecharLanc(v){$('#lanc').classList.remove('on');var r=LC;LC=null;if(r)r(v)}
+function fecharLanc(v){$('#lanc').classList.remove('on');var r=LC;LC=null;if(r)r(v);if(v)setTimeout(sincronizar,1500)}
 $('#lcOk').addEventListener('click',function(){fecharLanc(true)});
 $('#lcRefazer').addEventListener('click',function(){fecharLanc(false)});
 $('#lanc').addEventListener('click',function(e){if(e.target.id==='lanc')fecharLanc(false)});

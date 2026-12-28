@@ -125,15 +125,19 @@ var Ponte = (function () {
   // mantém o número como está no calendário (ex.: "1" e não "01") quando é o mesmo lote
   function numeroLote(c) { var a = numeroDe(c.lote), b = c._em && c._em.numeroEm, z = function (x) { return String(x || '').trim().toUpperCase().replace(/^0+(?=.)/, ''); };
     return (b && (!a || z(a) === z(b))) ? b : (a || b || String(c.n || '')); }
+  // Protocolo de ressincronização das novilhas, quando cadastrado em Configurações do calendário
+  function ressNovilha() { var p = (emCfg().protocolos || []).filter(function (x) { return /ress/i.test(x.nome || '') && /novilh/i.test(x.nome || ''); })[0]; return p ? p.id : 'pt-ress'; }
   function iaKey(p, r) { return 'R' + r + '-' + ((r === 1 ? p.P1 : p.PR).length - 1); }
   function paraEm(L) {
     return L.map(function (c) {
       var nov = /novilh/i.test(c.categoria || ''), per = PER[c.retiro] || ['Manhã', ''];
-      var e = Object.assign({ protR1: nov ? 'pt-novilha' : 'pt-vaca', rodadas: 2, ressinc: 'convencional', protRess: 'pt-ress', periodo: per[0], hora: per[1], repasse: true, touros: '', obs: '' },
+      var e = Object.assign({ protR1: nov ? 'pt-novilha' : 'pt-vaca', rodadas: nov ? 3 : 2, ressinc: 'convencional', protRess: nov ? ressNovilha() : 'pt-ress', periodo: per[0], hora: per[1], repasse: true, touros: '', obs: '' },
         clone(c._em) || {}, {
           id: c.id, estacaoId: (c._em && c._em.estacaoId) || estacaoPadrao(), numero: numeroLote(c), retiro: c.retiro || '',
           categoria: CAT_EM[c.categoria] || c.categoria || '', qtd: n(vazio(c.implant) ? c.vacas : c.implant), carimbo: c.carimbo || '', ecc: c.ecc1 || ''
         });
+      // o que já está no cadastro manda: lote com 2ª ou 3ª rodada lançada aparece inteiro no calendário
+      e.rodadas = Math.max(+e.rodadas || 1, n(c.ressinc2) > 0 ? 3 : n(c.ressinc1) > 0 ? 2 : 1);
       if (n(c.ressinc1) === 0 && !vazio(c.ressinc1)) e.rodadas = 1; else if (n(c.ressinc2) === 0 && !vazio(c.ressinc2)) e.rodadas = Math.min(e.rodadas, 2);
       var D = e.datas = Object.assign({}, e.datas || {}), F = e.feitos = Object.assign({}, e.feitos || {});
       var base = c._em && c._em.d0Base;
@@ -462,7 +466,7 @@ var Ponte = (function () {
       var rz = rem.reset && rem.reset.valor && rem.reset.valor.em;
       if (rz && rz !== ls.raw('gi.reset')) return { ok: true, reset: rz };
       for (var chave in DOCS) {
-        if (opc && opc.pular && DOCS[chave].mod === opc.pular) continue; // a tela aberta sincroniza ao sair dela
+        var aberta = !!(opc && opc.pular && DOCS[chave].mod === opc.pular);
         var D = DOCS[chave], local = D.ler(), baseRaw = ls.raw('gi.base.' + chave), base = baseRaw ? JSON.parse(baseRaw) : undefined, rr = rem[chave];
         var podeGravar = D.cfg ? g.pode('cfg') : !D.perm || D.perm.some(function (p) { return g.pode(p); });
         // resposta perdida na rodada anterior: se a nuvem já tem o que este aparelho enviou, ele vira a base
@@ -470,6 +474,14 @@ var Ponte = (function () {
         if (env && rr && rr.versao === env.v && iguais(rr.valor, env.m)) base = env.m;
         if (!rr) {
           if (local != null && podeGravar) { var ins = await sb.from('gi_docs').insert({ chave: chave, valor: local, versao: 1, atualizado_por: g.S.user.nome }); if (!ins.error) ls.set('gi.base.' + chave, JSON.stringify(local)); }
+          continue;
+        }
+        // Tela aberta: envia o que foi lançado nela, sem mexer no que está na tela. Se outro aparelho também mudou, junta ao sair dela
+        if (aberta) {
+          if (local == null || base === undefined || !podeGravar || !iguais(base, rr.valor) || iguais(local, base)) continue;
+          ls.set('gi.base.envio.' + chave, { v: rr.versao + 1, m: local });
+          var ua = await sb.from('gi_docs').update({ valor: local, versao: rr.versao + 1, atualizado_em: new Date().toISOString(), atualizado_por: g.S.user.nome }).eq('chave', chave).eq('versao', rr.versao).select('versao');
+          if (!ua.error && ua.data && ua.data.length) { ls.set('gi.base.' + chave, JSON.stringify(local)); localStorage.removeItem('gi.base.envio.' + chave); }
           continue;
         }
         // primeira vez neste aparelho: vale o que está na nuvem
