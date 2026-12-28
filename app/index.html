@@ -73,13 +73,34 @@ table.ret input{width:100%;font:inherit;font-size:14px;padding:7px 9px;border:1p
 #aviso{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,40,.25);display:none;z-index:9;max-width:90vw}
 @media (min-width:821px) and (max-width:1300px){nav.lado{width:60px;padding:10px 6px}nav.lado .grp{height:1px;background:var(--line);margin:8px 4px;font-size:0}nav.lado a{font-size:0;justify-content:center;padding:10px 0}nav.lado svg{width:20px;height:20px}}
 @media (max-width:820px){
-  .corpo{flex-direction:column}
-  nav.lado{width:auto;border-right:0;border-bottom:1px solid var(--line);display:flex;overflow-x:auto;padding:6px;gap:4px;flex:none}
-  nav.lado .grp{display:none}
-  nav.lado a{flex:none;flex-direction:column;gap:3px;font-size:11.5px;padding:7px 9px;white-space:nowrap}
-  .top .pill{display:none}
+  body{height:100dvh;display:flex;flex-direction:column}
+  .top{height:52px;flex:none;padding:0 12px}.top h1{font-size:17px}
+  .top .marca{display:none}.top>div:nth-child(2){min-width:0}.top h1,.top small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .corpo{flex:1;height:auto;min-height:0;flex-direction:column}
+  body.sem-topo .top{display:none}body:not(.entrar) .top .btq{display:none}
+  nav.lado{order:2;width:auto;border-right:0;border-top:1px solid var(--line);display:flex;overflow:visible;padding:5px 6px calc(5px + env(safe-area-inset-bottom,0px));gap:2px;flex:none}
+  nav.lado .grp,nav.lado a:not(.bx){display:none}
+  nav.lado a.bx,nav.lado .btMais{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;font-weight:600;padding:7px 2px;white-space:nowrap;border-radius:10px}
+  nav.lado svg{width:21px;height:21px}
+  nav.lado .lg{display:none}nav.lado .ct{display:inline}
+  .top .pill{border:0;background:none;padding:0;font-size:11.5px;opacity:.85;white-space:nowrap}
   #cfg{padding:12px}
+  #cfg input:not([type=color]){font-size:16px}
+  .volta button{white-space:nowrap;flex:none}.volta span{display:none}
+  #aviso{bottom:calc(76px + env(safe-area-inset-bottom,0px));width:max-content}
 }
+nav.lado .btMais{border:0;background:none;color:var(--menu-ink)}
+nav.lado a.on,nav.lado .btMais.on{background:var(--menu-on,var(--navy));color:var(--menu-on-ink,#fff)}
+@media (min-width:821px){nav.lado .btMais,nav.lado .ct,#mais{display:none!important}}
+#mais{position:fixed;inset:0;z-index:20;background:rgba(10,12,30,.5);display:none;align-items:flex-end}
+#mais.on{display:flex}
+#mais .fl{background:#fff;color:var(--ink);width:100%;max-height:88dvh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom,0px))}
+#mais .cb{display:flex;align-items:center;justify-content:space-between;gap:10px}#mais .cb b{font-size:17px}#mais .cb small{display:block;font-size:12.5px;color:var(--ink2);font-weight:500}
+#mais .gp{font-size:12.5px;font-weight:700;color:var(--ink2);margin:14px 2px 6px}
+#mais .gd{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#mais .gd a{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;font-size:14.5px;font-weight:600;line-height:1.2}
+#mais .gd a.on{background:var(--navy);border-color:var(--navy);color:#fff}
+#mais .gd svg{width:21px;height:21px;flex:none}
 #previa{position:fixed;inset:0;z-index:30;background:rgba(10,12,30,.62);display:none;flex-direction:column}
 #previa.on{display:flex}
 #previa .barra{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--navy);color:#fff}
@@ -155,6 +176,7 @@ body.entrar nav.lado{display:none}
 <div id="qrModal" role="dialog" aria-modal="true" aria-label="Instalar no celular"><div class="cx"><h2 style="margin:0 0 2px;font-size:18px">Instalar no celular</h2><p class="sub" style="margin:0;color:var(--ink2);font-size:13px">Aponte a câmera do celular para o código</p><div id="qrArea"></div><div class="acts" style="justify-content:center"><button type="button" class="btn" data-qr="copiar">Copiar link</button><button type="button" class="btn" data-qr="whats">Enviar no WhatsApp</button><button type="button" class="btn" data-qr="baixar">Baixar imagem</button><button type="button" class="btn pri" data-qr="fechar">Fechar</button></div><div class="msg" id="qrMsg"></div></div></div>
 <div id="lanc" role="dialog" aria-modal="true" aria-label="Confira antes de gravar"><div class="cx"><div class="cab"><small>Confira antes de gravar</small><b id="lcTit"></b></div><div class="corpo2"><p class="info" id="lcInfo"></p><table id="lcTab"></table></div><div class="pe"><button type="button" class="btn" id="lcRefazer">Refazer</button><button type="button" class="btn pri" id="lcOk">Confirmar</button></div></div></div>
 <div id="atual" role="status"><span><b>Nova versão do app disponível.</b> Toque para atualizar.</span><button type="button" class="btn pri" id="btAtual">Atualizar agora</button></div>
+<div id="mais" role="dialog" aria-modal="true" aria-label="Todas as telas"><div class="fl"><div class="cb"><div><b>Todas as telas</b><small id="maisSync"></small></div><button type="button" class="btn" id="maisFechar">Fechar</button></div><div id="maisLista"></div></div></div>
 <div id="aviso" role="status"></div>
 <script src="bridge.js"></script>
 <script>
@@ -208,20 +230,38 @@ function aviso(t){var a=$('#aviso');a.textContent=t;a.style.display='block';clea
 window.__aviso = aviso;
 function assinatura(mod){return CHAVES[mod].map(function(k){return Ponte.ls.raw(k)||''}).join('\u0001')}
 
+var CURTO={inicio:'Painel',dg:'DG',calendario:'Calendário',gestao:'Gestão',semen:'Sêmen',hormonios:'Hormônios',planilha:'Planilha'};
+function icone(id){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(id==='mais'?'<path d="M4 7h16M4 12h16M4 17h16"/>':IC[id])+'</svg>'}
+// No celular: 4 telas na barra de baixo e o resto em "Mais"
+function barraDeBaixo(vis){return vis.filter(function(m){return !Array.isArray(m)&&m.id!=='config'}).slice(0,4).map(function(m){return m.id})}
+function marcarMenu(menuId){
+  document.querySelectorAll('#menu a,#maisLista a').forEach(function(a){a.classList.toggle('on',a.dataset.id===menuId)});
+  var bm=$('#menu .btMais'),b=$('#menu a.bx[data-id="'+menuId+'"]');if(bm)bm.classList.toggle('on',!!menuId&&!b);
+}
+function abrirMais(on){$('#maisSync').textContent=$('#pSync').title||$('#pSync').textContent;$('#mais').classList.toggle('on',on)}
 function desenharMenu(){
   var vis=MENU.filter(function(m){return Array.isArray(m)||podeVer(m.id)});
   vis=vis.filter(function(m,i){return !Array.isArray(m)||(vis[i+1]&&!Array.isArray(vis[i+1]))});
+  var bx=barraDeBaixo(vis),ab=false;
+  $('#maisLista').innerHTML=vis.map(function(m){
+    if(Array.isArray(m)){var h=(ab?'</div>':'')+'<div class="gp">'+esc(m[0])+'</div><div class="gd">';ab=true;return h}
+    return '<a href="#'+m.id+'" data-id="'+m.id+'">'+icone(m.id)+esc(m.t)+'</a>'}).join('')+(ab?'</div>':'');
   $('#menu').innerHTML = vis.map(function(m){
     if (Array.isArray(m)) return '<div class="grp">'+esc(m[0])+'</div>';
-    return '<a href="#'+m.id+'" data-id="'+m.id+'" title="'+esc(m.t)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+IC[m.id]+'</svg>'+esc(m.t)+'</a>';
-  }).join('');
+    return '<a href="#'+m.id+'" data-id="'+m.id+'" title="'+esc(m.t)+'"'+(bx.indexOf(m.id)>=0?' class="bx"':'')+'>'+icone(m.id)+(CURTO[m.id]?'<span class="lg">'+esc(m.t)+'</span><span class="ct">'+esc(CURTO[m.id])+'</span>':esc(m.t))+'</a>';
+  }).join('')+'<button type="button" class="btMais" aria-haspopup="dialog">'+icone('mais')+'Mais</button>';
+  $('#menu .btMais').addEventListener('click',function(){abrirMais(true)});
 }
 var PERM_TELA={inicio:'painel',agenda:'agenda',relatorios:'rel',gestao:'painel',planilha:'editar',semen:'estoque',hormonios:'estoque','cfg-usuarios':'usu','cfg-gav':'cfg'};
 function G(){var f=FR.lotes;return f&&f.contentWindow&&f.contentWindow.__IATF}
 function podeVer(id){var g=G(),k=PERM_TELA[id];if(!k||!g||!g.pode)return true;try{return g.pode(k)}catch(e){return true}}
 function pode(k){var g=G();try{return !g||!g.pode||g.pode(k)}catch(e){return true}}
 function logado(){var g=G();return !!(g&&g.S&&g.S.user&&['login','espera','trocaSenha'].indexOf(g.S.view)<0)}
-function topo(){var f=Ponte.dadosFazenda();$('#tFaz').textContent=f.nome||'Fazenda';$('#tSub').textContent='Gestão Reprodutiva IATF · '+(f.estacao||'');document.title=(f.nome?f.nome+' · ':'')+'Gestão Reprodutiva IATF'}
+var CEL=window.matchMedia('(max-width:820px)');
+function topo(){var f=Ponte.dadosFazenda(),it=CEL.matches&&atual&&logado()&&(SUB[atual]||MENU.find(function(m){return m.id===atual}));
+  // No celular o topo mostra o nome da tela; nas telas de lotes, o cabeçalho delas já faz isso
+  document.body.classList.toggle('sem-topo',!!(it&&it.mod==='lotes'));
+  $('#tFaz').textContent=it?it.t.split(':')[0]:(f.nome||'Fazenda');$('#tSub').textContent=it?(f.nome||'Fazenda')+' · '+(f.estacao||''):'Gestão Reprodutiva IATF · '+(f.estacao||'');document.title=(f.nome?f.nome+' · ':'')+'Gestão Reprodutiva IATF'}
 
 function pronto(mod,w){
   try{
@@ -249,7 +289,7 @@ async function abrir(id){
   if(modAtual && FR[modAtual]){ if(Ponte.recolher(modAtual)) topo(); var av=Ponte.aviso(); if(av) aviso(av); FR[modAtual].__sig=assinatura(modAtual); setTimeout(sincronizar,0); }
   atual=id;
   var menuId = SUB[id] ? 'config' : id;
-  document.querySelectorAll('#menu a').forEach(function(a){a.classList.toggle('on',a.dataset.id===menuId)});
+  abrirMais(false);marcarMenu(menuId);topo();
   $('#area').classList.toggle('com-volta',!!SUB[id]); $('#voltaTxt').textContent=SUB[id]?SUB[id].t:'';
   Object.keys(FR).forEach(function(k){FR[k].classList.remove('on')});
   $('#cfg').classList.toggle('on',id==='config'); $('#carr').classList.remove('on');
@@ -357,6 +397,10 @@ async function acaoQr(a,msg){var u=urlApp();
     var bl=await new Promise(function(ok){c.toBlob(ok,'image/png')});if(await baixar('qr-code-gestao-iatf.png',bl))msg.textContent='Imagem salva. Imprima e deixe no escritório ou no curral.';return}
 }
 $('#btQr').addEventListener('click',abrirQr);
+$('#maisFechar').addEventListener('click',function(){abrirMais(false)});
+$('#mais').addEventListener('click',function(e){if(e.target.id==='mais'||e.target.closest('a'))abrirMais(false)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')abrirMais(false)});
+CEL.addEventListener('change',function(){topo();estadoSync($('#pSync').title||$('#pSync').textContent)});
 $('#qrModal').addEventListener('click',function(e){if(e.target.id==='qrModal'){$('#qrModal').classList.remove('on');return}var b=e.target.closest('[data-qr]');if(b)acaoQr(b.dataset.qr,$('#qrMsg'))});
 $('#cfg').addEventListener('click',function(e){var b=e.target.closest('[data-qrc]');if(b)acaoQr(b.dataset.qrc,$('#qrcMsg'))});
 
@@ -365,7 +409,7 @@ var KT='integrado.tema.v1', TEMA_PAD={pri:'#00003C',dest:'#5b7a1e',fundo:'#fffff
 var PRONTOS=[['Azul-marinho JS Rural','#00003C','#5b7a1e'],['Verde campo','#1f4d2b','#b07a12'],['Azul royal','#123c8c','#e08a00'],['Grafite','#2b2f36','#2f7f9e'],['Vinho','#5a1626','#5b7a1e'],['Terra','#6b3a1f','#2f6b3a']];
 function lerTema(){var t={};try{t=JSON.parse(localStorage.getItem(KT)||'{}')||{}}catch(e){}return Object.assign({},TEMA_PAD,t)}
 function claro(hex){var h=hex.replace('#','');if(h.length===3)h=h.replace(/./g,'$&$&');var r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);return (0.299*r+0.587*g+0.114*b)>150}
-function aplicarTemaShell(t){var r=document.documentElement.style;r.setProperty('--navy',t.pri);r.setProperty('--acc',t.dest);r.setProperty('--bg',t.fundo);r.setProperty('--menu',t.menu);r.setProperty('--menu-ink',claro(t.menu)?'#14163a':'#ffffff');
+function aplicarTemaShell(t){var r=document.documentElement.style;r.setProperty('--navy',t.pri);r.setProperty('--acc',t.dest);r.setProperty('--bg',t.fundo);r.setProperty('--menu',t.menu);r.setProperty('--menu-ink',claro(t.menu)?'#14163a':'#ffffff');r.setProperty('--menu-on',claro(t.menu)?t.pri:'#ffffff');r.setProperty('--menu-on-ink',claro(t.menu)?(claro(t.pri)?'#14163a':'#ffffff'):t.menu);
   var mt=document.querySelector('meta[name=theme-color]');if(mt)mt.content=t.pri;
   Object.keys(FR).forEach(function(k){try{FR[k].contentWindow.__aplicarTema&&FR[k].contentWindow.__aplicarTema()}catch(e){}})}
 function salvarTema(t){var ok=Ponte.ls.set(KT,t);
@@ -468,8 +512,8 @@ $('#cfg').addEventListener('change',async function(e){
 });
 
 /* ---------- login, sincronização e atualização ---------- */
-function telaEntrar(on){document.body.classList.toggle('entrar',on);if(on){Object.keys(FR).forEach(function(k){FR[k].classList.toggle('on',k==='lotes')});$('#cfg').classList.remove('on');$('#carr').classList.remove('on');$('#area').classList.remove('com-volta')}}
-function estadoSync(t){var p=$('#pSync');if(p)p.textContent=t}
+function telaEntrar(on){document.body.classList.toggle('entrar',on);if(on)document.body.classList.remove('sem-topo');if(on){Object.keys(FR).forEach(function(k){FR[k].classList.toggle('on',k==='lotes')});$('#cfg').classList.remove('on');$('#carr').classList.remove('on');$('#area').classList.remove('com-volta')}}
+function estadoSync(t){var p=$('#pSync');if(!p)return;p.title=t;p.textContent=CEL.matches?t.replace(' · sincronizado às',' ·').replace(' · dados salvos no aparelho','').replace(' ao sincronizar, tentando de novo',''):t}
 async function sincronizar(){
   if(!logado())return;
   var g=G();if(!navigator.onLine){estadoSync('Sem internet · dados salvos no aparelho');return}

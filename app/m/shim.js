@@ -178,3 +178,26 @@
     });
   }, true);
 })();
+
+/* Tela do celular dentro do app integrado: um cabeçalho só, menos espaço perdido no topo e campos que não dão zoom no iPhone */
+(function () {
+  if (!window.__EMB) return;
+  var p = location.pathname, mod = /\/m\/lotes\//.test(p) ? 'lotes' : /\/m\/gav\//.test(p) ? 'gav' : /\/m\/estacao\//.test(p) ? 'estacao' : /\/m\/estoque\//.test(p) ? 'estoque' : '';
+  var css = 'html.emb input:not([type=checkbox]):not([type=radio]):not([type=color]),html.emb select,html.emb textarea{font-size:16px !important}';
+  if (mod === 'lotes') css += 'html.emb .fab{bottom:16px}html.emb header.top button.menu[data-go=config]{display:none}';
+  if (mod === 'estacao') css += 'html.emb header.top .brand{padding-block:8px;gap:0}html.emb header.top .brand .logo,html.emb header.top .brand .titles{display:none}' +
+    'html.emb header.top .brand .acts{display:flex;flex-wrap:nowrap;gap:8px;flex:1 1 100%}html.emb header.top .brand .acts select{flex:1 1 0;min-width:0;width:auto}html.emb header.top .brand .acts .btn{flex:none;padding-inline:12px}' +
+    'html.emb header.top .brand [data-act=pdf] span,html.emb header.top .brand [data-act=jpgCal] span{font-size:0}html.emb header.top .brand [data-act=pdf] span::after{content:"PDF";font-size:15px}html.emb header.top .brand [data-act=jpgCal] span::after{content:"JPG";font-size:15px}html.emb .wrap{padding-block:4px 32px}';
+  if (mod === 'gav') css += 'html.emb #logoBox,html.emb .band-title .eyebrow,html.emb .band-title h1{display:none}html.emb .band-in{padding:8px 16px;gap:4px 18px}html.emb .band-title{flex:1 1 100%}html.emb .band-title .sub{font-size:15px}html.emb .band-meta{gap:18px}html.emb .band-meta div{flex-direction:row;align-items:baseline;gap:6px}html.emb .band-meta b{font-size:15px}' +
+    'html.emb .toolbar .seg{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}html.emb .toolbar .seg button{flex:none}html.emb main *{min-width:0}html.emb main table,html.emb main table *{min-width:revert}';
+  if (mod === 'estoque') css += 'html.emb header{height:56px;padding:7px 12px}html.emb header .lg,html.emb header>div:not(.ac){display:none}html.emb header .ac{margin:0;width:100%}html.emb header .ac .bt{flex:1 1 0;padding:6px 8px}html.emb header .ac .bt.al{flex:0 0 68px}' +
+    'html.emb nav{top:56px;scrollbar-width:none}html.emb main{padding:14px 14px 32px}html.emb .hero .lg,html.emb .hero h1{display:none}html.emb .hero{gap:10px}html.emb .hero .row .bt{flex:1 1 auto}' +
+    'html.emb .cn .bt,html.emb .br .bt,html.emb .cd .bt.s{padding-inline:6px;white-space:normal}html.emb .fl label,html.emb .fl label.g{flex:1 1 calc(50% - 5px)}html.emb .kp b{font-size:24px}html.emb .df{flex-wrap:wrap;padding:10px 12px}html.emb .df p:empty{display:none}html.emb .df p{flex:1 1 100%}html.emb .df .bt{flex:1 1 auto;padding:6px 10px}';
+  var s = document.createElement('style'); s.id = 'celular-integrado'; s.textContent = '@media (max-width:820px){' + css + '}' + (mod === 'estoque' ? 'html.emb nav button{flex:none}' : '');
+  document.head.appendChild(s);
+  // Estoque: a aba aberta fica sempre à vista na fileira de abas
+  if (mod === 'estoque') document.addEventListener('DOMContentLoaded', function () {
+    var nav = document.getElementById('nav'); if (!nav) return;
+    new MutationObserver(function () { var b = nav.querySelector('[aria-current]'); if (b) nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2; }).observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+  });
+})();

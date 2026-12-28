@@ -16,7 +16,7 @@ header h1{font:700 25px/1.1 "Times New Roman",Times,serif}header p{font-size:13p
 header .bt{color:var(--ink);min-height:40px}header .bt.o{background:none;color:#fff;border-color:#7a7aa5}header .bt.o:hover{background:#1b1b60}header .bt.al{background:#eab242;border-color:#eab242}
 header :focus-visible{outline-color:#fff}
 nav{background:#fff;display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);position:sticky;top:84px;z-index:5;overflow-x:auto}
-nav button{border:0;background:none;padding:12px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent;white-space:nowrap}nav button:hover{color:var(--navy)}nav button[aria-current]{color:var(--navy);border-color:var(--navy)}
+nav button{flex:none;border:0;background:none;padding:12px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent;white-space:nowrap}nav button:hover{color:var(--navy)}nav button[aria-current]{color:var(--navy);border-color:var(--navy)}
 .bd{display:inline-block;background:var(--wt);color:#fff;border-radius:99px;font-size:12px;min-width:18px;padding:0 5px;text-align:center}
 #aviso{background:#a3142b;color:#fff;padding:10px 20px;font-weight:600}
 main{max-width:1290px;margin:auto;padding:20px 20px 60px;display:grid;gap:14px}main>*{min-width:0}

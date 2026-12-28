@@ -1064,7 +1064,7 @@ async function gerarPDF(viewId){
 let deferredInstall=null;
 window.addEventListener("beforeinstallprompt", e=>{ e.preventDefault(); deferredInstall=e; const b=$("#installBtn"); if(b) b.hidden=false });
 function backupBanner(){
-  if(!STANDALONE || !S.lotes.size) return "";
+  if(window.__EMB || !STANDALONE || !S.lotes.size) return ""; // no app integrado os dados estão na nuvem
   let last="", snooze=""; try{ last=window.gavStore.getItem("gav-last-backup")||""; snooze=window.gavStore.getItem("gav-backup-snooze")||"" }catch(e){}
   const t=todayISO(); if((last && diffDays(t,last)<7) || snooze===t) return "";
   return `<div class="ro-note" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">Os dados ficam só neste aparelho. ${last?`Último backup em ${fmtD(last)}.`:"Ainda não há backup."} Guarde uma cópia com frequência.
