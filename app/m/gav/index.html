@@ -319,7 +319,7 @@ const toDays = iso => Math.round(Date.parse(iso+"T00:00:00Z")/DAY);
 const fromDays = n => new Date(n*DAY).toISOString().slice(0,10);
 const addDays = (iso,n)=>fromDays(toDays(iso)+n);
 const diffDays = (a,b)=>toDays(a)-toDays(b);
-const fmtD = iso => iso ? iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4) : "—";
+const fmtD = iso => iso ? iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(2,4) : "—";
 const fmtDs = iso => iso ? iso.slice(8,10)+"/"+iso.slice(5,7) : "—";
 const WD = ["dom","seg","ter","qua","qui","sex","sáb"];
 const wday = iso => WD[new Date(iso+"T12:00:00Z").getUTCDay()];

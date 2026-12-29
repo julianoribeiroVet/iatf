@@ -2,11 +2,11 @@
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (n, d = 0) => (n || 0).toLocaleString('pt-BR', { maximumFractionDigits: d });
 const ds = n => `${nf(n)} ${Math.abs(n) === 1 ? 'dose' : 'doses'}`;
-const dBR = s => s ? s.split('-').reverse().join('/') : '';
+const dBR = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(2, 4) : '';
 const iso = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const hoje = () => iso(new Date());
 const dia = s => new Date(s + 'T12:00'), maisDias = (s, n) => { const d = dia(s); d.setDate(d.getDate() + n); return iso(d); };
-const agora = () => new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).replace(',', '');
+const agora = () => new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
 
 const Rel = (() => {
   const N = Core.nome;

@@ -288,7 +288,7 @@ const hoje = () => fromD(new Date());
 const toD = s => { if (!s) return null; const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
 const addDias = (s, n) => { const d = toD(s); d.setDate(d.getDate() + n); return fromD(d); };
 const difDias = (a, b) => Math.round((toD(a) - toD(b)) / 86400000);
-const fD = s => s ? s.split('-').reverse().join('/') : '—';
+const fD = s => s ? s.slice(8,10) + '/' + s.slice(5,7) + '/' + s.slice(2,4) : '—';
 const fDc = s => s ? s.slice(8,10) + '/' + s.slice(5,7) : '—';
 // ---- campo de data no formato dd/mm/aa (o campo nativo mostra "7 de dez. de 2026" em alguns celulares)
 const isoParaCurta = s => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(2, 4)}` : '';

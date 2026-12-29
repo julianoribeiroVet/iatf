@@ -718,7 +718,7 @@ function hoje(){return iso(new Date())}
 function pd(s){if(!s)return null;const p=String(s).split("-");if(p.length!==3)return null;return new Date(+p[0],+p[1]-1,+p[2],12)}
 function addD(s,n){const d=pd(s);if(!d)return "";d.setDate(d.getDate()+n);return iso(d)}
 function diff(a,b){const x=pd(a),y=pd(b);if(!x||!y)return null;return Math.round((x-y)/864e5)}
-function dbr(s,short){if(!s)return "—";const p=s.split("-");if(p.length!==3)return s;return p[2]+"/"+p[1]+(short?"":"/"+p[0])}
+function dbr(s,short){if(!s)return "—";const p=s.split("-");if(p.length!==3)return s;return p[2]+"/"+p[1]+(short?"":"/"+p[0].slice(-2))}
 function dsem(s){const d=pd(s);return d?DSEM[d.getDay()]:""}
 function parseData(s){s=String(s||"").trim();if(!s)return "";let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0");
   m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);if(m){let y=m[3];if(y.length===2)y="20"+y;return y+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0")}return ""}
@@ -1398,7 +1398,7 @@ class PDF{
   color(c,f){f?this.doc.setFillColor(c[0],c[1],c[2]):this.doc.setTextColor(c[0],c[1],c[2])}
   header(){const d=this.doc,c=cfg(),M=this.M;let x=M;if(c.logo){try{const r=(c.logoW||1)/(c.logoH||1),h=18,w=Math.min(36,h*r);d.addImage(c.logo,c.logo.indexOf("image/png")>0?"PNG":"JPEG",M,10,w,w/r);x=M+w+5}catch(e){}}
     this.color(PC.ink);d.setFont("times","bold");d.setFontSize(16);d.text(pt(nomeFazenda()||"Estação de Monta"),x,16);d.setFont("times","normal");d.setFontSize(10);this.color(PC.muted);const l2=[c.proprietario,c.municipio,c.inscricao].filter(Boolean).join(" · ");if(l2)d.text(pt(l2),x,21.5);
-    d.setFont("times","bold");d.setFontSize(12);this.color(PC.accent);d.text(pt(this.titulo),this.PW-M,15,{align:"right"});d.setFont("times","normal");d.setFontSize(9.5);this.color(PC.muted);d.text(pt("Emitido em "+new Date().toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})),this.PW-M,20.5,{align:"right"});
+    d.setFont("times","bold");d.setFontSize(12);this.color(PC.accent);d.text(pt(this.titulo),this.PW-M,15,{align:"right"});d.setFont("times","normal");d.setFontSize(9.5);this.color(PC.muted);d.text(pt("Emitido em "+new Date().toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"})),this.PW-M,20.5,{align:"right"});
     d.setDrawColor(PC.accent[0],PC.accent[1],PC.accent[2]);d.setLineWidth(.6);d.line(M,30,this.PW-M,30);this.y=37}
   ensure(h){if(this.y+h>this.PH-14){this.doc.addPage();this.header();return true}return false}
   h2(t,need){this.ensure(need||12);const d=this.doc;d.setFont("times","bold");d.setFontSize(13);this.color(PC.ink);d.text(pt(t),this.M,this.y);this.y+=6}
@@ -1458,7 +1458,7 @@ function pdfSemana(P,seg,evs){const d=P.doc,M=P.M,dias=diasSemana(seg,evs),n=dia
   }}
 async function pdfCalendario(){const c=st.cal;if(c.vista==="lista")return pdfCalendarioLista();const evs=eventosTodos().filter(x=>!c.ret||x.l.retiro===c.ret),sems=semanasPdf();
   let semV=sems.filter(sg=>evs.some(x=>x.data>=sg&&x.data<=addD(sg,6)));if(c.vista==="semana"||!semV.length)semV=sems.slice(0,1);const P=new PDF("Calendário Semanal — Programa de IATF",true);
-  semV.forEach((seg,i)=>{if(i){P.doc.addPage();P.header()}const d=P.doc;d.setFont("times","bold");d.setFontSize(12.5);d.setTextColor(0,0,60);d.text(pt(`Semana de ${dbr(seg)} a ${dbr(addD(seg,6))}`),P.M,P.y);d.setFont("times","normal");d.setFontSize(9.5);d.setTextColor(91,96,117);d.text(pt(`gerado em ${new Date().toLocaleDateString("pt-BR")} às ${new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}${c.ret?" · retiro "+c.ret:""}`),P.M+78,P.y);P.y+=6;pdfSemana(P,seg,evs)});
+  semV.forEach((seg,i)=>{if(i){P.doc.addPage();P.header()}const d=P.doc;d.setFont("times","bold");d.setFontSize(12.5);d.setTextColor(0,0,60);d.text(pt(`Semana de ${dbr(seg)} a ${dbr(addD(seg,6))}`),P.M,P.y);d.setFont("times","normal");d.setFontSize(9.5);d.setTextColor(91,96,117);d.text(pt(`gerado em ${new Date().toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",year:"2-digit"})} às ${new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}${c.ret?" · retiro "+c.ret:""}`),P.M+78,P.y);P.y+=6;pdfSemana(P,seg,evs)});
   return [P.finish(),`calendario-iatf-${semV[0]}.pdf`]}
 async function pdfCalendarioLista(){const c=st.cal,P=new PDF("Calendário de manejos",true);const ini=hoje(),fim=addD(ini,90);
   const raw=eventosTodos().filter(x=>x.data>=addD(ini,-30)&&x.data<fim&&(!c.ret||x.l.retiro===c.ret)),conf=conflitosEventos(raw),evs=juntarDGD0(raw).sort(ordEv);

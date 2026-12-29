@@ -503,7 +503,7 @@ $('#cfg').addEventListener('change',async function(e){
   if(e.target.id!=='bArq'||!e.target.files[0])return;
   var bm=$('#bMsg'),arq=e.target.files[0];e.target.value='';bm.style.color='';bm.textContent='Lendo o backup…';
   try{var o;try{o=JSON.parse(await arq.text())}catch(x){throw new Error('Arquivo inválido.')}
-    var b=Ponte.lerBackup(o),dt=b.gerado?new Date(b.gerado).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'sem data';
+    var b=Ponte.lerBackup(o),dt=b.gerado?new Date(b.gerado).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}):'sem data';
     var ok=await window.__previaLanc({titulo:'Restaurar backup',info:['Calendário, hormônios, estoque, metas e cores voltam ao que está no arquivo, em todos os aparelhos.'],linhas:[['Backup feito em',dt],['Lotes regravados',b.lotes.length],['Lançamentos de sêmen',b.est?b.est.movs.length:'não há no arquivo'],['Hormônios e produtos',b.em?(b.em.produtos||[]).length:'não há no arquivo'],['Lotes criados depois','ficam como estão'],['Usuários e permissões','não mudam']]});
     if(!ok){bm.textContent='Restauração cancelada. Nada mudou.';return}
     bm.textContent='Restaurando…';recarregarModulos();var r=await Ponte.restaurar(o);recarregarModulos();aplicarTemaShell(lerTema());topo();desenharCfg();

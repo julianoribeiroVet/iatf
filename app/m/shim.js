@@ -147,7 +147,7 @@
     if (el.type === 'checkbox') return el.checked ? 'Sim' : 'Não';
     if (el.type === 'radio') return el.checked ? (rotulo(el) || el.value) : '';
     var v = String(el.value || '').trim();
-    if (el.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v)) v = v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4);
+    if (el.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v)) v = v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(2, 4);
     return v;
   }
   function resumo(f) {
@@ -186,9 +186,7 @@
   var css = 'html.emb input:not([type=checkbox]):not([type=radio]):not([type=color]),html.emb select,html.emb textarea{font-size:16px !important}';
   // iPhone: o campo de data nativo ignora a largura da coluna e passa por cima do vizinho; sem a aparência nativa ele respeita o espaço
   if (mod !== 'lotes') css += 'html.emb input[type=date],html.emb input[type=time]{-webkit-appearance:none;appearance:none;box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%;padding-inline:8px;text-align:left}' +
-    'html.emb input[type=date]::-webkit-date-and-time-value,html.emb input[type=time]::-webkit-date-and-time-value{margin:0;text-align:left;min-height:1.3em}' +
-    '@supports (-webkit-touch-callout:none){html.emb input[type=date],html.emb input[type=time]{letter-spacing:-.02em}html.emb input[type=date][value=""]{background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%2363635c%27 stroke-width=%272%27%3E%3Crect x=%273.5%27 y=%275%27 width=%2717%27 height=%2715%27 rx=%272.5%27/%3E%3Cpath d=%27M3.5 10h17M8 3v4M16 3v4%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:18px}}';
-  document.addEventListener('change', function (e) { if (e.target.type === 'date') e.target.setAttribute('value', e.target.value); }, true);
+    'html.emb input[type=date]::-webkit-date-and-time-value,html.emb input[type=time]::-webkit-date-and-time-value{margin:0;text-align:left;min-height:1.3em}';
   if (mod === 'lotes') css += 'html.emb .fab{bottom:16px}html.emb header.top button.menu[data-go=config]{display:none}';
   if (mod === 'estacao') css += 'html.emb header.top .brand{padding-block:8px;gap:0}html.emb header.top .brand .logo,html.emb header.top .brand .titles{display:none}' +
     'html.emb header.top .brand .acts{display:flex;flex-wrap:nowrap;gap:8px;flex:1 1 100%}html.emb header.top .brand .acts select{flex:1 1 0;min-width:0;width:auto}html.emb header.top .brand .acts .btn{flex:none;padding-inline:12px}' +
@@ -197,7 +195,7 @@
     'html.emb .toolbar .seg{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}html.emb .toolbar .seg button{flex:none}html.emb main *{min-width:0}html.emb main table,html.emb main table *{min-width:revert}';
   if (mod === 'estoque') css += 'html.emb header{height:56px;padding:7px 12px}html.emb header .lg,html.emb header>div:not(.ac){display:none}html.emb header .ac{margin:0;width:100%}html.emb header .ac .bt{flex:1 1 0;padding:6px 8px}html.emb header .ac .bt.al{flex:0 0 68px}' +
     'html.emb nav{top:56px;scrollbar-width:none}html.emb main{padding:14px 14px 32px}html.emb .hero .lg,html.emb .hero h1{display:none}html.emb .hero{gap:10px}html.emb .hero .row .bt{flex:1 1 auto}' +
-    'html.emb .cn .bt,html.emb .br .bt,html.emb .cd .bt.s{padding-inline:6px;white-space:normal}html.emb .fl label,html.emb .fl label.g{flex:1 1 calc(50% - 5px)}html.emb .fl label:has(input[type=date]){flex:1 1 max(calc(50% - 5px),155px)}html.emb .fl label:has(select):has(+ label input[type=date]){flex:1 1 100%}html.emb dialog .g2 label:has(input[type=date]),html.emb dialog .g3 label:has(input[type=date]),html.emb dialog .g2>*:has(.lk),html.emb dialog .g2 label:has([name=obs]){grid-column:1/-1}html.emb .kp b{font-size:24px}html.emb .df{flex-wrap:wrap;padding:10px 12px}html.emb .df p:empty{display:none}html.emb .df p{flex:1 1 100%}html.emb .df .bt{flex:1 1 auto;padding:6px 10px}';
+    'html.emb .cn .bt,html.emb .br .bt,html.emb .cd .bt.s{padding-inline:6px;white-space:normal}html.emb .fl label,html.emb .fl label.g{flex:1 1 calc(50% - 5px)}html.emb .fl label:has(select):has(+ label input[type=date]){flex:1 1 100%}html.emb dialog .g2 label:has(input[type=date]),html.emb dialog .g3 label:has(input[type=date]),html.emb dialog .g2>*:has(.lk),html.emb dialog .g2 label:has([name=obs]){grid-column:1/-1}html.emb .kp b{font-size:24px}html.emb .df{flex-wrap:wrap;padding:10px 12px}html.emb .df p:empty{display:none}html.emb .df p{flex:1 1 100%}html.emb .df .bt{flex:1 1 auto;padding:6px 10px}';
   var s = document.createElement('style'); s.id = 'celular-integrado'; s.textContent = '@media (max-width:820px){' + css + '}' + (mod === 'estoque' ? 'html.emb nav button{flex:none}' : '');
   document.head.appendChild(s);
   // Estoque: a aba aberta fica sempre à vista na fileira de abas
@@ -205,4 +203,30 @@
     var nav = document.getElementById('nav'); if (!nav) return;
     new MutationObserver(function () { var b = nav.querySelector('[aria-current]'); if (b) nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2; }).observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current'] });
   });
+})();
+
+/* Datas como 28/12/26 nos campos do celular (o iPhone escreve "28 de dez. de 2026"). O campo continua sendo o do aparelho:
+   só o texto mostrado é desenhado por cima, então tocar nele abre o calendário normalmente. A tela de lotes já tem campo próprio. */
+(function () {
+  if (!window.__EMB || /\/m\/lotes\//.test(location.pathname) || !window.matchMedia('(pointer:coarse)').matches) return;
+  var s = document.createElement('style');
+  s.textContent = 'html.emb input[type=date].dcurta{color:transparent !important;-webkit-text-fill-color:transparent;caret-color:transparent;background-repeat:no-repeat;background-position:left 10px center,right 9px center;background-size:auto 20px,18px 18px}' +
+    'html.emb input[type=date].dcurta::-webkit-date-and-time-value,html.emb input[type=date].dcurta::-webkit-datetime-edit{opacity:0}html.emb input[type=date].dcurta::-webkit-calendar-picker-indicator{opacity:0}';
+  document.head.appendChild(s);
+  function svg(w, h, dentro) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + dentro + '</svg>') + '")'; }
+  var ICO = svg(24, 24, '<g fill="none" stroke="#63635c" stroke-width="2"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></g>');
+  function pintar(i) {
+    var v = i.value, ok = /^\d{4}-\d{2}-\d{2}$/.test(v), t = ok ? v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(2, 4) : 'dd/mm/aa';
+    if (i.__dc === t && i.classList.contains('dcurta')) return;
+    i.__dc = t; i.classList.add('dcurta');
+    i.style.backgroundImage = svg(84, 20, '<text x="0" y="15.5" font-family="-apple-system,system-ui,Segoe UI,Roboto,Arial,sans-serif" font-size="16" fill="' + (ok ? '#1c1c1a' : '#8a8a84') + '">' + t + '</text>') + ',' + ICO;
+  }
+  function todos(r) { if (r.matches && r.matches('input[type=date]')) pintar(r); if (r.querySelectorAll) r.querySelectorAll('input[type=date]').forEach(pintar); }
+  // valor trocado pelo próprio app (ex.: escolher "Este mês") também atualiza o texto
+  var d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  Object.defineProperty(HTMLInputElement.prototype, 'value', { configurable: true, enumerable: d.enumerable, get: d.get, set: function (v) { d.set.call(this, v); if (this.type === 'date' && this.isConnected) pintar(this); } });
+  ['input', 'change'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target.type === 'date') pintar(e.target); }, true); });
+  document.addEventListener('reset', function (e) { setTimeout(function () { todos(e.target); }, 0); }, true);
+  new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (x) { if (x.nodeType === 1) todos(x); }); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', function () { todos(document); });
 })();
