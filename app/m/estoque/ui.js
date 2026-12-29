@@ -13,7 +13,7 @@ function salvar() {
   const t = JSON.stringify(S);
   fila = fila.then(() => pc ? pc.salvar(t) : localStorage.setItem(KEY, t)).then(() => { if (falha) { falha = ''; avisos(); } }, e => { falha = 'Os dados NÃO estão sendo gravados neste computador. Salve um backup em Configurações antes de fechar. ' + (e?.message ?? ''); avisos(); });
 }
-function executar(fn) { const c = structuredClone(S), r = fn(c); ant = S; S = c; salvar(); tela(); return r; }
+function executar(fn) { if (window.__podeAcao && !window.__podeAcao('executar')) throw Error('Seu usuário não tem permissão para lançar no estoque.'); const c = structuredClone(S), r = fn(c); ant = S; S = c; salvar(); tela(); return r; }
 function avisos(x) { const a = $('#aviso'); a.hidden = !(falha || x); a.textContent = falha || x || ''; }
 let tt; function toast(m, desfaz) {
   const e = $('#toast'); e.innerHTML = `<span>${esc(m)}</span>${desfaz ? '<button type="button" data-a="desfazer">Desfazer</button>' : ''}<button type="button" data-a="fechaToast" aria-label="Fechar aviso">${I.x}</button>`; e.hidden = false;

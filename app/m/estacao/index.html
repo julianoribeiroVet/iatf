@@ -642,7 +642,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
 </script>
 <script>
 (function(){
-"use strict";window.__MOD={get st(){return st},render:function(){return render()},cfg:function(){return cfg()},
+"use strict";window.__tipoEv=function(id,k){const l=lote(id),e=l&&cronograma(l).find(x=>x.key===k);return e?e.tipo:""};window.__MOD={get st(){return st},render:function(){return render()},cfg:function(){return cfg()},
 jpgCal:async function(){if(!window.jspdf){toast("Gerador de PDF indisponível.");return}toast("Gerando JPG…");
  try{const r=await pdfCalendario(),nome=r[1].replace(/\.pdf$/i,"")+".jpg";
   const P=await window.__pdfjs(),doc=await P.getDocument({data:await r[0].arrayBuffer()}).promise,cs=[];
@@ -1539,7 +1539,7 @@ document.addEventListener("click",e=>{
     case "ajHora":{const md=st.modal;if(!md||md.type!=="ajustar")break;const h=document.getElementById("aj-hora"),pe=document.getElementById("aj-per");if(h)h.value=t.dataset.k;if(pe)pe.value=perDaHora(t.dataset.k);md.hora=t.dataset.k;md.per=perDaHora(t.dataset.k);prevAjuste();break}
     case "ajDesfazer":{const md=st.modal,l=md&&lote(md.lote);if(!l)break;const o=clone(l),f=o.feitos||{},d=Object.assign({},o.datas||{});Object.keys(d).forEach(k=>{if(!f[k])delete d[k]});o.datas=d;o.horas=Object.assign({},o.horas||{});Object.keys(o.horas).forEach(k=>{if(!f[k])delete o.horas[k]});o.ajustes=(o.ajustes||[]).concat([{em:hoje(),manejo:"Todos os manejos pendentes",de:"",para:"",motivo:"Voltou às datas e horários originais"}]);persist("lotes",o);closeModal();render();toast("Datas e horários originais restaurados.");break}
     case "confirmar":{const l=lote(id);if(!l)break;openModal({type:"confirmar",lote:id,evk:t.dataset.k});break}
-    case "evClick":{const l=lote(id),ev=l&&cronograma(l).find(x=>x.key===t.dataset.k);if(!ev)break;if(feito(ev)){st.loteAberto=id;st.tab="lotes";render();window.scrollTo(0,0)}else openModal({type:"confirmar",lote:id,evk:t.dataset.k});break}
+    case "evClick":{const l=lote(id),ev=l&&cronograma(l).find(x=>x.key===t.dataset.k);if(!ev)break;if(feito(ev)||(window.__podeAcao&&!window.__podeAcao("confirmar",t))){st.loteAberto=id;st.tab="lotes";render();window.scrollTo(0,0)}else openModal({type:"confirmar",lote:id,evk:t.dataset.k});break}
     case "desfazer":{const k=t.dataset.k;if(st.confirm==="un"+k){st.confirm=null;desfazerManejo(L(),k);render();toast("Manejo desfeito e estoque estornado.")}else{st.confirm="un"+k;render()}break}
     case "addAloc":{lerConf();st.modal.semen=(st.modal.semen||[]).concat([{id:"",q:0}]);reModal();break}
     case "rmAloc":{lerConf();st.modal.semen.splice(+t.dataset.i,1);reModal();break}

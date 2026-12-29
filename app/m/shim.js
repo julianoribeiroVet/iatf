@@ -230,3 +230,73 @@
   new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (x) { if (x.nodeType === 1) todos(x); }); }); }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('DOMContentLoaded', function () { todos(document); });
 })();
+
+/* Usuários e acessos valem em todas as telas: calendário, hormônios, Gestão à Vista e estoque de sêmen.
+   Esconde o botão que o usuário não pode usar e, se a ação chegar por outro caminho, não deixa seguir. O banco confere de novo ao salvar. */
+(function () {
+  if (!window.__EMB) return;
+  var p = location.pathname, mod = /\/m\/gav\//.test(p) ? 'gav' : /\/m\/estacao\//.test(p) ? 'estacao' : /\/m\/estoque\//.test(p) ? 'estoque' : '';
+  if (!mod) return;
+  function pode(k) { try { return !window.parent.__pode || window.parent.__pode(k); } catch (e) { return false; } }
+  function lista(o) { var r = {}; Object.keys(o).forEach(function (k) { o[k].split(' ').forEach(function (a) { r[a] = k; }); }); return r; }
+  // ação do botão -> permissão necessária ("a|b" = uma das duas)
+  var ACOES = {
+    estacao: lista({
+      'lote': 'novoLote dupLote importarLotes ilPrev ilOk', 'editar': 'editLote sugPlano', 'cal': 'confirmar ajustar desfazer ajDesfazer', 'excluir': 'del:lote',
+      'estoque': 'abastecer novoBotijao editBotijao novoSemen editSemen entSemen saiSemen ajSemen togSemen novoProduto editProd entProd saiProd ajProd togProd abrirCatalogo addCat carregarCatalogo del:prod del:sem del:bot',
+      'cfg': 'cfgSave cfgReset addRegra rmRegra addProt rmProt addMan rmMan addItem rmItem rmLogo novaEstacao editEstacao ativarEst demo rmDemo impOk backup del:est', 'enviar': 'waSemana waDia waGo waCopiar', 'rel|enviar': 'pdf jpgCal xls'
+    }),
+    gav: lista({ 'lote': 'new-lote dup-lote', 'editar': 'save-lote import-xlsx imp-yes', 'excluir': 'del-lote del-lote-yes', 'cfg': 'rm-logo logo-bg rm-cow reset-colors reset-metas export-json', 'rel|enviar': 'pdf export-xlsx' }),
+    estoque: lista({ 'estoque': 'mov editaMov duplica apagaMov estorna touro touroRapido ativo apagaTouro ajustar tbot tcan sobe apagaL logo semLogo logoPad desfazer executar', 'cfg': 'backup restaura importa recarrega zera' })
+  }[mod];
+  var FORMS = { fLote: 'lote|editar', fConf: 'cal', fAjuste: 'cal', fProd: 'estoque', fSem: 'estoque', fBot: 'estoque', fMov: 'estoque', fEst: 'cfg' };
+  function tem(ks) { return !ks || ks.split('|').some(pode); }
+  function precisa(a, el) {
+    if (mod === 'estacao' && a === 'del') return ACOES['del:' + (el && el.dataset.k)];
+    var k = ACOES[a];
+    if (mod === 'estacao' && a === 'confirmar' && el) {
+      var id = el.dataset.id, ev = el.dataset.k || '', t = ''; try { t = window.__tipoEv ? window.__tipoEv(id, ev) : ''; } catch (e) {}
+      if (/^DGF/.test(ev)) return 'dgf'; if (t === 'dg' || /^DG/.test(ev)) return 'dg'; if (t === 'iatf') return 'ia|editar';
+    }
+    return k;
+  }
+  window.__podeAcao = function (a, el) { return tem(precisa(a, el)); };
+  var ult = 0;
+  function negar(e) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (Date.now() - ult > 1500) { ult = Date.now(); try { window.parent.__aviso('Seu usuário não tem permissão para esta alteração. Peça ao administrador em Usuários e acessos.'); } catch (x) {} }
+  }
+  var attr = mod === 'estoque' ? 'data-a' : 'data-act';
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[' + attr + ']'); if (b && !tem(precisa(b.getAttribute(attr), b))) return negar(e);
+    if (mod === 'gav') { var g = e.target.closest('[data-liberar],[data-liberar-ok],[data-usepv]'); if (g && !pode('editar')) return negar(e); var c = e.target.closest('[data-rm],[data-up],[data-add]'); if (c && !pode('cfg')) return negar(e); }
+  }, true);
+  document.addEventListener('submit', function (e) {
+    var f = e.target, md = mod === 'estacao' && f.id === 'fConf' && window.__MOD && window.__MOD.st.modal;
+    if (md) { if (!tem(precisa('confirmar', { dataset: { id: md.lote, k: md.evk } }))) return negar(e); return; }
+    if (mod === 'estacao' && FORMS[f.id] && !tem(FORMS[f.id])) return negar(e);
+    if (mod === 'estoque' && f.dataset && f.dataset.add && !pode('estoque')) return negar(e);
+  }, true);
+  ['input', 'change'].forEach(function (ev) { document.addEventListener(ev, function (e) {
+    var d = e.target.dataset || {}, k = '';
+    if (mod === 'estacao') { if (d.uso !== undefined) k = 'cal'; else if (d.cfg || d.cfgn || d.cfgl || d.pt != null || d.rg != null || d.cr != null || e.target.id === 'cf-logo' || e.target.id === 'cf-imp') k = 'cfg'; }
+    if (mod === 'gav' && (d.c || d.p || d.meta || d.list)) k = 'cfg';
+    if (mod === 'gav' && d.k && !d.c) k = 'editar|lote';
+    if (mod === 'estoque' && (d.nota || d.cfg || d.prox || d.nome)) k = 'estoque';
+    if (k && !tem(k)) { negar(e); if (e.target.defaultValue !== undefined && e.target.type !== 'file') e.target.value = e.target.defaultValue; }
+  }, true); });
+  var st = document.createElement('style'); st.id = 'permissoes'; document.head.appendChild(st);
+  window.__aplicarPerm = function () {
+    var sel = []; Object.keys(ACOES).forEach(function (a) {
+      if (tem(ACOES[a])) return; var x = a.split(':');
+      sel.push('[' + attr + '="' + x[0] + '"]' + (x[1] ? '[data-k="' + x[1] + '"]' : ''));
+    });
+    // confirmar DG pede a permissão de DG, mesmo para quem não confirma os outros manejos
+    if (mod === 'estacao' && (pode('dg') || pode('dgf') || pode('ia'))) sel = sel.filter(function (s) { return s !== '[data-act="confirmar"]'; });
+    if (mod === 'gav' && !pode('editar')) sel.push('[data-liberar]');
+    var css = sel.length ? sel.join(',') + '{display:none !important}' : '';
+    if (mod === 'estoque' && !pode('estoque')) css += '#nav [data-v="config"]{display:none !important}[data-nota]{pointer-events:none}';
+    st.textContent = css;
+  };
+  window.__aplicarPerm();
+})();

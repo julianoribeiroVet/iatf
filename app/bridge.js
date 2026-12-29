@@ -454,6 +454,13 @@ var Ponte = (function () {
     });
     return m;
   }
+  // Calendário/hormônios num documento só: cada parte só muda com a sua permissão (o banco confere de novo)
+  function soPermitido(m, nuvem, g) {
+    var o = Object.assign({}, m);
+    if (!g.pode('cfg')) ['config', 'estacoes'].forEach(function (k) { if (nuvem[k] !== undefined) o[k] = clone(nuvem[k]); });
+    if (!g.pode('estoque')) ['produtos', 'semen', 'botijoes', 'movs'].forEach(function (k) { if (nuvem[k] !== undefined) o[k] = clone(nuvem[k]); });
+    return o;
+  }
   var sincronizando = false, ultimaSinc = null;
   async function sincronizar(opc) {
     var g = gdl(); if (!g || sincronizando || !navigator.onLine) return { ok: false };
@@ -468,6 +475,8 @@ var Ponte = (function () {
       for (var chave in DOCS) {
         var aberta = !!(opc && opc.pular && DOCS[chave].mod === opc.pular);
         var D = DOCS[chave], local = D.ler(), baseRaw = ls.raw('gi.base.' + chave), base = baseRaw ? JSON.parse(baseRaw) : undefined, rr = rem[chave];
+        // sem permissão de ver o estoque: nada dele fica neste aparelho
+        if (chave === 'est' && !g.pode('verest')) { ['gi.base.est', 'gi.base.envio.est', K.est].forEach(function (k) { if (ls.raw(k) != null) { localStorage.removeItem(k); mudou.estoque = true; } }); continue; }
         var podeGravar = D.cfg ? g.pode('cfg') : !D.perm || D.perm.some(function (p) { return g.pode(p); });
         // resposta perdida na rodada anterior: se a nuvem já tem o que este aparelho enviou, ele vira a base
         var env = ls.get('gi.base.envio.' + chave, null);
@@ -479,6 +488,8 @@ var Ponte = (function () {
         // Tela aberta: envia o que foi lançado nela, sem mexer no que está na tela. Se outro aparelho também mudou, junta ao sair dela
         if (aberta) {
           if (local == null || base === undefined || !podeGravar || !iguais(base, rr.valor) || iguais(local, base)) continue;
+          if (chave === 'em') local = soPermitido(local, rr.valor, g);
+          if (iguais(local, rr.valor)) continue;
           ls.set('gi.base.envio.' + chave, { v: rr.versao + 1, m: local });
           var ua = await sb.from('gi_docs').update({ valor: local, versao: rr.versao + 1, atualizado_em: new Date().toISOString(), atualizado_por: g.S.user.nome }).eq('chave', chave).eq('versao', rr.versao).select('versao');
           if (!ua.error && ua.data && ua.data.length) { ls.set('gi.base.' + chave, JSON.stringify(local)); localStorage.removeItem('gi.base.envio.' + chave); }
@@ -486,6 +497,7 @@ var Ponte = (function () {
         }
         // primeira vez neste aparelho: vale o que está na nuvem
         var m = (local == null || base === undefined || (D.perm && !podeGravar)) ? clone(rr.valor) : (D.mesclar || mesclar)(base, local, rr.valor);
+        if (chave === 'em') m = soPermitido(m, rr.valor, g);
         if (!iguais(m, local)) { D.gravar(m); if (D.mod) mudou[D.mod] = true; }
         ls.set('gi.base.' + chave, JSON.stringify(rr.valor)); // o que já veio da nuvem não conta de novo se o envio falhar
         if (!iguais(m, rr.valor) && podeGravar) {

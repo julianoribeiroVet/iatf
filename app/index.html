@@ -252,10 +252,16 @@ function desenharMenu(){
   }).join('')+'<button type="button" class="btMais" aria-haspopup="dialog">'+icone('mais')+'Mais</button>';
   $('#menu .btMais').addEventListener('click',function(){abrirMais(true)});
 }
-var PERM_TELA={inicio:'painel',agenda:'agenda',relatorios:'rel',gestao:'painel',planilha:'editar',semen:'estoque',hormonios:'estoque','cfg-usuarios':'usu','cfg-gav':'cfg'};
+var PERM_TELA={inicio:'painel',agenda:'agenda',relatorios:'rel',calendario:'vercal',gestao:'vergav',planilha:'editar',semen:'verest',hormonios:'verest','cfg-usuarios':'usu','cfg-gav':'cfg','cfg-cal':'cfg','cfg-est':'estoque'};
 function G(){var f=FR.lotes;return f&&f.contentWindow&&f.contentWindow.__IATF}
-function podeVer(id){var g=G(),k=PERM_TELA[id];if(!k||!g||!g.pode)return true;try{return g.pode(k)}catch(e){return true}}
-function pode(k){var g=G();try{return !g||!g.pode||g.pode(k)}catch(e){return true}}
+function podeVer(id){var g=G(),k=PERM_TELA[id];if(!k||!g||!g.pode)return true;try{return g.pode(k)}catch(e){return false}}
+function pode(k){var g=G();try{return !g||!g.pode||g.pode(k)}catch(e){return false}}
+window.__pode=pode;
+// Assinatura do que o usuário pode: mudou (o administrador alterou o acesso), o menu e as telas se ajustam na hora
+function sigPerm(){var g=G();if(!g||!g.PERMS||!g.S||!g.S.user)return '';return g.S.user.uid+g.PERMS.map(function(p){return pode(p[0])?1:0}).join('')}
+var ultPerm='';
+function aplicarPerms(){Object.keys(FR).forEach(function(k){try{var w=FR[k].contentWindow;if(w.__aplicarPerm)w.__aplicarPerm()}catch(e){}})}
+function vigiarPerm(){var s=sigPerm();if(s===ultPerm)return;var tinha=ultPerm;ultPerm=s;if(!tinha||!s)return;desenharMenu();aplicarPerms();if(atual)abrir(atual)}
 function logado(){var g=G();return !!(g&&g.S&&g.S.user&&['login','espera','trocaSenha'].indexOf(g.S.view)<0)}
 var CEL=window.matchMedia('(max-width:820px)');
 function topo(){var f=Ponte.dadosFazenda(),it=CEL.matches&&atual&&logado()&&(SUB[atual]||MENU.find(function(m){return m.id===atual}));
@@ -302,6 +308,7 @@ async function abrir(id){
   var ok=await esperar(mod,f);
   if(atual!==id)return;
   $('#carr').classList.remove('on'); f.classList.add('on');
+  try{if(f.contentWindow.__aplicarPerm)f.contentWindow.__aplicarPerm()}catch(e){}
   if(ok){try{item.ir(f.contentWindow)}catch(e){console.error(e)}} else aviso('Esta parte do app demorou para abrir. Toque de novo no menu.');
   f.__sig=assinatura(mod);
 }
@@ -458,8 +465,8 @@ function desenharCfg(){
    '<div class="acts"><button type="button" class="btn perigo" id="xExcluir" disabled>3. Excluir todos os dados</button></div><div class="msg" id="xMsg"></div></div>':'');
   if(!pode('cfg')){[].forEach.call($('#cfg').querySelectorAll('#cardCores, .card:first-child'),function(c){c.remove()})}
   $('#cfg').insertAdjacentHTML('afterbegin',cardQr);
-  if(!pode('usu')){var u=$('#cfg [data-sub="cfg-usuarios"]');if(u)u.remove()}
-  if(!pode('cfg')){var gv=$('#cfg [data-sub="cfg-gav"]');if(gv)gv.remove()}
+  [].forEach.call($('#cfg').querySelectorAll('[data-sub]'),function(b){if(!podeVer(b.dataset.sub))b.remove()});
+  if(!pode('cfg')){var bk=$('#bBaixar');if(bk)bk.closest('.card').remove()}
 }
 function ehAdmin(){var g=G();if(!g||!g.S||g.S.modo!=='nuvem')return true;return !!(g.S.user&&g.S.user.perfil==='Administrador')}
 // Fecha todas as telas (para nada regravar dados antigos), limpa este aparelho e recarrega
@@ -534,6 +541,7 @@ function vigiarLogin(){
   var ok=logado();
   if(ok&&!estavaLogado){estavaLogado=true;telaEntrar(false);desenharMenu();topo();sincronizar().then(function(){topo()});abrir(location.hash.slice(1)||'inicio')}
   else if(!ok&&estavaLogado){estavaLogado=false;recarregarModulos();telaEntrar(true);estadoSync('Entre com seu usuário')}
+  if(ok)vigiarPerm();else ultPerm='';
   setTimeout(vigiarLogin,700);
 }
 

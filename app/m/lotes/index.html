@@ -324,22 +324,25 @@ const NO_ARTEFATO = (() => { try { if (window.parent !== window && window.parent
 // ---------------- regras do negócio ----------------
 const CATS = ['Novilhas', 'Primíparas', 'Multíparas', 'Solteiras', 'Outro'];
 // [chave, texto, grupo] — "ver" esconde telas; "fazer" libera ações (estas também são conferidas no banco)
-const PERMS = [['painel', 'Ver o painel e os indicadores', 'ver'], ['agenda', 'Ver a agenda de manejos', 'ver'], ['rel', 'Ver relatórios e exportar (PDF/Excel)', 'ver'],
+const PERMS = [['painel', 'Ver o painel e os indicadores', 'ver'], ['agenda', 'Ver a agenda de manejos', 'ver'], ['vercal', 'Ver o Calendário IATF', 'ver'], ['vergav', 'Ver a Gestão à Vista', 'ver'], ['verest', 'Ver o estoque de sêmen e os hormônios', 'ver'], ['rel', 'Ver relatórios e exportar (PDF/Excel)', 'ver'],
   ['lote', 'Cadastrar lotes novos', 'fazer'], ['editar', 'Editar dados de lotes', 'fazer'],
   ['corrigir', 'Corrigir ou excluir lote com DG lançado', 'fazer'], ['ia', 'Registrar IA e faltou IA', 'fazer'], ['dg', 'Lançar DG1/DG2 e decidir ressincronização', 'fazer'],
-  ['dgf', 'Lançar DG geral', 'fazer'], ['excluir', 'Excluir lotes', 'fazer'], ['enviar', 'Enviar resultados (WhatsApp, JPG, PDF)', 'fazer'],
+  ['dgf', 'Lançar DG geral', 'fazer'], ['cal', 'Confirmar manejos e mudar datas no calendário', 'fazer'], ['excluir', 'Excluir lotes', 'fazer'], ['enviar', 'Enviar resultados (WhatsApp, JPG, PDF)', 'fazer'],
   ['estoque', 'Lançar no estoque de sêmen e de hormônios', 'fazer'], ['cfg', 'Alterar configurações (fazenda, prazos, retiros, protocolos)', 'fazer'], ['usu', 'Cadastrar usuários e definir senhas', 'fazer']];
 const PERFIS = {
-  'Administrador':    {estoque:1, painel:1, agenda:1, rel:1, lote:1, editar:1, corrigir:1, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:1, usu:1},
-  'Veterinário':      {estoque:1, painel:1, agenda:1, rel:1, lote:1, editar:1, corrigir:0, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:0, usu:0},
-  'Gerente':          {estoque:1, painel:1, agenda:1, rel:1, lote:1, editar:0, corrigir:0, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0},
-  'Técnico de campo': {estoque:1, painel:1, agenda:1, rel:0, lote:1, editar:0, corrigir:0, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0}
+  'Administrador':    {vercal:1, vergav:1, verest:1, cal:1, estoque:1, painel:1, agenda:1, rel:1, lote:1, editar:1, corrigir:1, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:1, usu:1},
+  'Veterinário':      {vercal:1, vergav:1, verest:1, cal:1, estoque:1, painel:1, agenda:1, rel:1, lote:1, editar:1, corrigir:0, ia:1, dg:1, dgf:1, excluir:1, enviar:1, cfg:0, usu:0},
+  'Gerente':          {vercal:1, vergav:1, verest:1, cal:1, estoque:1, painel:1, agenda:1, rel:1, lote:1, editar:0, corrigir:0, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0},
+  // Escritório começa só vendo: o Administrador libera o que a pessoa pode fazer
+  'Escritório':       {vercal:1, vergav:1, verest:0, cal:0, estoque:0, painel:1, agenda:1, rel:0, lote:0, editar:0, corrigir:0, ia:0, dg:0, dgf:0, excluir:0, enviar:0, cfg:0, usu:0},
+  'Técnico de campo': {vercal:1, vergav:1, verest:1, cal:1, estoque:1, painel:1, agenda:1, rel:0, lote:1, editar:0, corrigir:0, ia:1, dg:0, dgf:0, excluir:0, enviar:1, cfg:0, usu:0}
 };
-const PERFIS_EDITAVEIS = ['Veterinário', 'Gerente', 'Técnico de campo'];
+const PERFIS_EDITAVEIS = ['Veterinário', 'Gerente', 'Escritório', 'Técnico de campo'];
 const permPadrao = p => Object.fromEntries(PERMS.map(([k]) => [k, !!(PERFIS[p] || PERFIS['Técnico de campo'])[k]]));
 // Permissões do perfil: a tabela salva pelo Administrador em Configurações; sem ela, o padrão
-// Tabela salva antes desta versão não tem "editar": segue o antigo "cadastrar e editar" (lote)
-const valorPerm = (t, k) => k in t ? !!t[k] : k === 'editar' ? !!t.lote : k === 'estoque' ? true : false;
+// O que não está marcado não é permitido. Só as permissões criadas depois (calendário, Gestão à Vista, ver estoque) seguem a mais próxima até serem salvas. Igual à função gr_pode do banco
+const valorPerm = (t, k) => k in t ? !!t[k] : k === 'vercal' ? !!t.agenda : k === 'vergav' ? !!t.painel : k === 'verest' ? !!t.estoque : k === 'cal' ? !!(t.ia || t.editar) : false;
+const permPessoa = u => Object.fromEntries(PERMS.map(([k]) => [k, valorPerm(u.permissoes || {}, k)]));
 const permPerfil = p => { if (p === 'Administrador') return permPadrao(p); const t = S.cfg.perfis && S.cfg.perfis[p];
   return t ? Object.fromEntries(PERMS.map(([k]) => [k, valorPerm(t, k)])) : permPadrao(p); };
 const CFG0 = {
@@ -1533,7 +1536,7 @@ function vConfig() {
     : `<p class="sub">Modo local: o arquivo supabase-config.js está vazio, então os dados ficam só neste aparelho.</p>`}
   </div>
   <div class="card"><h2>Backup e dados</h2><p class="sub">${S.lotes.length} lote(s) cadastrados.</p>
-    <div class="acts"><button class="btn" data-act="backup">Baixar backup (.json)</button>
+    <div class="acts">${pode('cfg') ? '<button class="btn" data-act="backup">Baixar backup (.json)</button>' : ''}
     ${pode('cfg') ? `<label class="btn" style="cursor:pointer">Restaurar backup<input type="file" accept=".json,application/json" id="fImport" hidden></label>` : ''}
     ${pode('cfg') && !S.lotes.length && S.modo === 'local' ? '<button class="btn" data-act="exemplo">Carregar dados de exemplo</button>' : ''}
     ${pode('cfg') && S.modo === 'local' && S.lotes.length ? '<button class="btn danger" data-act="apagarTudo">Apagar todos os dados</button>' : ''}</div></div>
@@ -1673,20 +1676,40 @@ function vUsuarios() {
     <div class="f"><span>Retiros que pode acessar</span>${checksRetiros([], 'Técnico de campo')}</div>
     <p class="err" id="nErr"></p><button class="btn pri" type="submit">Criar usuário</button></form>
   <div class="sec"><h2>Usuários cadastrados (${lista.length})</h2></div>
+  ${lista.some(propria) ? `<div class="card"><p class="sub"><b>${lista.filter(propria).map(u => h(u.nome)).join(', ')}</b> ${lista.filter(propria).length > 1 ? 'têm' : 'tem'} permissões próprias e não ${lista.filter(propria).length > 1 ? 'seguem' : 'segue'} o perfil.</p><div class="acts"><button type="button" class="btn" data-act="todosNoPerfil">Fazer todos seguirem o perfil</button></div></div>` : ''}
   <div class="list">${lista.length ? lista.map(cartaoUsuario).join('') : '<p class="sub">Carregando…</p>'}</div>`;
 }
+const propria = u => u.id !== S.user.uid && u.perfil !== 'Administrador' && Object.keys(u.permissoes || {}).length > 0;
+async function todosNoPerfil() {
+  const l = S.usuarios.filter(propria); if (!l.length) return;
+  if (!navigator.onLine) { toast('Sem internet. Alterar usuários precisa de conexão.'); return; }
+  if (!await confirmar('Fazer todos seguirem o perfil?', l.map(u => u.nome + ' (' + u.perfil + ')').join(', ') + '. As permissões próprias são apagadas e passa a valer a tabela de Perfis de acesso.', 'Aplicar')) return;
+  const {data, error} = await sb.from('gr_usuarios').update({permissoes: {}}).in('id', l.map(u => u.id)).select();
+  if (error || !data || !data.length) { toast('Não foi possível salvar: ' + (error ? error.message : 'sem permissão')); return; }
+  await carregarUsuarios(); render(); toast(data.length + ' usuário(s) agora seguem o perfil.');
+}
+async function excluirUsuario(id) {
+  const u = S.usuarios.find(x => x.id === id); if (!u) return;
+  if (!navigator.onLine) { toast('Sem internet. Excluir usuários precisa de conexão.'); return; }
+  if (!await confirmar('Excluir o usuário ' + u.nome + '?', 'Ele perde o acesso ao app e sai da lista. Os lotes e lançamentos que ele fez continuam guardados. Não dá para desfazer: para voltar, é preciso criar o usuário de novo. Se for só por um tempo, desmarque "Acesso liberado".', 'Excluir usuário', true)) return;
+  const {error} = await sb.rpc('gr_excluir_usuario', {p_id: id});
+  if (error) { toast('Não foi possível excluir: ' + error.message); return; }
+  await carregarUsuarios(); render(); toast('Usuário ' + u.nome + ' excluído.');
+}
 function cartaoUsuario(u) {
-  const eu = u.id === S.user.uid, pers = Object.keys(u.permissoes || {}).length > 0, perms = pers ? u.permissoes : permPerfil(u.perfil);
+  const eu = u.id === S.user.uid, pers = Object.keys(u.permissoes || {}).length > 0, perms = pers ? permPessoa(u) : permPerfil(u.perfil), pp = permPerfil(u.perfil),
+    dif = pers && u.perfil !== 'Administrador' ? PERMS.filter(([k]) => perms[k] !== pp[k]) : [];
   return `<form class="card" style="margin:0" data-form="usu" data-id="${h(u.id)}" novalidate>
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${h(u.nome)}</b><div class="sub">${u.login ? `Usuário: <b>${h(u.login)}</b>` : h(u.email || '')} · ${h(u.perfil)} · ${u.perfil === 'Administrador' || !(u.retiros || []).length ? 'todos os retiros' : 'retiros ' + h(u.retiros.join(', '))}</div></div>
     <div class="tags">${eu ? '<span class="tag">Você</span>' : ''}<span class="tag ${u.ativo ? 's-fin' : 's-dec'}">${u.ativo ? 'Acesso liberado' : 'Bloqueado'}</span>${u.troca_senha ? '<span class="tag s-agu">Ainda não fez o 1º acesso</span>' : ''}</div></div>
     ${eu ? '<p class="help">Seu próprio acesso não é alterado aqui, para você não se trancar fora. Para mudar a sua senha, use "Trocar minha senha" em Configurações.</p>' : `
     <div class="row2" style="margin-top:12px"><label class="f"><span>Nome</span><input type="text" name="nome" value="${h(u.nome)}"></label>
     <label class="f"><span>Perfil</span><select name="perfil" data-preset>${opts(Object.keys(PERFIS), u.perfil)}</select></label></div>
+    ${pers && u.perfil !== 'Administrador' ? `<p class="help" style="border-left:3px solid var(--acc,#c98a00);padding-left:10px"><b>Permissões próprias:</b> esta pessoa não segue o perfil ${h(u.perfil)}.${dif.length ? ' Diferente do perfil: ' + dif.map(([k, t]) => (perms[k] ? 'pode' : 'não pode') + ' “' + h(t) + '”').join('; ') + '.' : ' Hoje está igual ao perfil.'}</p>` : ''}
     <div class="f"><span>O que pode ver e fazer</span>${checksPerm(perms, u.perfil, pers)}</div>
     <div class="f"><span>Retiros que pode acessar</span>${checksRetiros(u.retiros || [], u.perfil)}</div>
     <label class="check"><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''}> <b>Acesso liberado</b></label>
-    <div class="acts"><button class="btn pri" type="submit">Salvar alterações</button><button type="button" class="btn" data-act="redefinirSenha" data-id="${h(u.id)}">Nova senha provisória</button><button type="button" class="btn" data-act="enviarAcesso" data-id="${h(u.id)}">Enviar link do app</button></div>`}
+    <div class="acts"><button class="btn pri" type="submit">Salvar alterações</button><button type="button" class="btn" data-act="redefinirSenha" data-id="${h(u.id)}">Nova senha provisória</button><button type="button" class="btn" data-act="enviarAcesso" data-id="${h(u.id)}">Enviar link do app</button>${S.user.perfil === 'Administrador' ? `<button type="button" class="btn danger" data-act="excluirUsuario" data-id="${h(u.id)}">Excluir usuário</button>` : ''}</div>`}
   </form>`;
 }
 async function criarUsuario(f) {
@@ -1997,6 +2020,8 @@ document.addEventListener('click', async e => {
       ls.del(K_CACHE); ls.del(K_FILA); ls.del(K_PERFIL); ls.del(K_TRAVA); S._desbloqueado = false; if (sb) await sb.auth.signOut(); return; }
     case 'sincronizar': case 'sincronizarTodos': return sincronizarTodos();
     case 'redefinirSenha': return redefinirSenha(id);
+    case 'todosNoPerfil': return todosNoPerfil();
+    case 'excluirUsuario': return excluirUsuario(id);
     case 'enviarAcesso': { const u = S.usuarios.find(x => x.id === id); if (u) mostrarAcesso(u, ''); return; }
     case 'copiarAcesso': try { await navigator.clipboard.writeText(S._msgAcesso || ''); toast('Mensagem copiada.'); } catch (x) { toast('Não foi possível copiar aqui; use o WhatsApp.'); } return;
     case 'trocarMinhaSenha': return novaSenha();
@@ -2069,7 +2094,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
   if (!S.exemplo && pode('editar')) { const lig = ligarPorSigla(S.lotes); if (lig.length) Dados.salvar(lig); }
   render();
 })();
-window.__IATF = {S, met, agreg, familia, nomeRessinc, analisarNome, relatorio, eventos, juntar, go, Dados, pode, render, irPara, sb: () => sb};
+window.__IATF = {PERMS, S, met, agreg, familia, nomeRessinc, analisarNome, relatorio, eventos, juntar, go, Dados, pode, render, irPara, sb: () => sb};
 }
 
 </script>
